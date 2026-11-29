@@ -8,7 +8,7 @@
     "build": "esbuild entry.js --bundle --format=iife --platform=browser --minify --sourcemap=external --outfile=../assets/appauth.bundle.js"
   },
   "dependencies": {
-    "@openid/appauth": "1.3.2"
+    "@openid/appauth": "1.4.0"
   },
   "devDependencies": {
     "esbuild": "0.25.0"

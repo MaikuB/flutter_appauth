@@ -1,3 +1,28 @@
+## [13.1.0]
+
+* [Android] added `resumePendingAuthorization()` and `AuthorizationResumeResponse` types to support resuming a pending authorization after host Activity recreation. Thanks to the PR from [moritz-j](https://github.com/moritz-j)
+
+## [13.0.0]
+
+* **Breaking change** updated minimum supported SDK version to Flutter 3.44.0/Dart 3.12.0
+* [Android] **Breaking change** updated AGP to 9.0.1
+* [iOS] **Breaking change** minimum iOS version is now 15.0 to align with requirements of AppAuth iOS SDK 3.0.0
+* [macOS] **Breaking change** minimum macOS version is now 12.0 to align with requirements of AppAuth iOS SDK 3.0.0
+* [Android] migrated Gradle build scripts to Kotlin DSL
+* [iOS][macOS] bumped AppAuth iOS SDK dependency to 3.0.0
+* [iOS][macOS] fixed issue [#648](https://github.com/MaikuB/flutter_appauth/issues/648) where global declaration of variables resulted in duplicate symbol compilation errors when other plugins declared global variables with the same name
+* [iOS] fixed issue [#649](https://github.com/MaikuB/flutter_appauth/issues/649). Users cancelling an auth flow by swiping to dismiss a `SFSafariViewController` now throws an `FlutterAppAuthUserCancelledException`. Thanks to the PR from [bshvets-ama](https://github.com/bshvets-ama)
+* Removed Cocoapods integration from example app on iOS and macOS
+
+## [12.1.0]
+
+* [iOS] added custom browser support. Thanks to the PR from [Kuurse)](https://github.com/Kuurse)
+* [iOS][macOS] bumped AppAuth IOS SDK dependency to 2.1.0
+
+## [12.0.2]
+
+* [iOS][macOS] improved SPM (Swift Package Manager) compatibility. Thanks to PR from [JarvanMo](https://github.com/JarvanMo)
+
 ## [12.0.1]
 
 * Removed assertion around tied to `idTokenHint` and `postLogoutRedirectUrl` parameters passed to the `EndSessionRequest` constructor. This was done as both are optional according to the [OIDC RP-initiated logout specification](https://openid.net/specs/openid-connect-rpinitiated-1_0.html)

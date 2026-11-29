@@ -120,13 +120,12 @@
 }
 @end
 
+static AppAuthAuthorization *authorization;
+
 @implementation FlutterAppauthPlugin
 
-FlutterMethodChannel *channel;
-AppAuthAuthorization *authorization;
-
 + (void)registerWithRegistrar:(NSObject<FlutterPluginRegistrar> *)registrar {
-  channel = [FlutterMethodChannel
+  FlutterMethodChannel *channel = [FlutterMethodChannel
       methodChannelWithName:@"crossingthestreams.io/flutter_appauth"
             binaryMessenger:[registrar messenger]];
   FlutterAppauthPlugin *instance = [[FlutterAppauthPlugin alloc] init];
@@ -164,6 +163,11 @@ AppAuthAuthorization *authorization;
     [self handleTokenMethodCall:[call arguments] result:result];
   } else if ([END_SESSION_METHOD isEqualToString:call.method]) {
     [self handleEndSessionMethodCall:[call arguments] result:result];
+  } else if ([RESUME_PENDING_AUTHORIZATION_METHOD
+                 isEqualToString:call.method]) {
+    // Only Android can lose a pending authorization result to Activity
+    // recreation; there is never anything to resume here.
+    result(nil);
   } else {
     result(FlutterMethodNotImplemented);
   }
@@ -484,7 +488,8 @@ AppAuthAuthorization *authorization;
             openURL:(NSURL *)url
             options:
                 (NSDictionary<UIApplicationOpenURLOptionsKey, id> *)options {
-  if ([_currentAuthorizationFlow resumeExternalUserAgentFlowWithURL:url]) {
+  if ([_currentAuthorizationFlow resumeExternalUserAgentFlowWithURL:url
+                                                              error:nil]) {
     _currentAuthorizationFlow = nil;
     return YES;
   }
@@ -503,7 +508,8 @@ AppAuthAuthorization *authorization;
     openURLContexts:(NSSet<UIOpenURLContext *> *)URLContexts {
   for (UIOpenURLContext *URLContext in URLContexts) {
     if ([_currentAuthorizationFlow
-            resumeExternalUserAgentFlowWithURL:URLContext.URL]) {
+            resumeExternalUserAgentFlowWithURL:URLContext.URL
+                                         error:nil]) {
       _currentAuthorizationFlow = nil;
       return YES;
     }
@@ -519,7 +525,7 @@ AppAuthAuthorization *authorization;
   NSString *URLString =
       [[event paramDescriptorForKeyword:keyDirectObject] stringValue];
   NSURL *URL = [NSURL URLWithString:URLString];
-  [_currentAuthorizationFlow resumeExternalUserAgentFlowWithURL:URL];
+  [_currentAuthorizationFlow resumeExternalUserAgentFlowWithURL:URL error:nil];
   _currentAuthorizationFlow = nil;
 }
 #endif

@@ -25,6 +25,20 @@ bool hasAuthorizationResponse(Uri uri) {
           Uri.splitQueryString(uri.fragment).keys.any(_indicators.contains));
 }
 
+/// The `state` of the authorization response in [uri], taken from the same leg
+/// (query first, then fragment) the response is read from. `null` when there is
+/// no response, or one without a state.
+String? authorizationResponseState(Uri uri) {
+  if (uri.queryParameters.keys.any(_indicators.contains)) {
+    return uri.queryParameters['state'];
+  }
+  if (uri.fragment.isEmpty) {
+    return null;
+  }
+  final Map<String, String> fragment = Uri.splitQueryString(uri.fragment);
+  return fragment.keys.any(_indicators.contains) ? fragment['state'] : null;
+}
+
 /// [uri] reduced to a root-relative URL with the authorization response
 /// parameters removed and any application-owned parameters preserved.
 ///

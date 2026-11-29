@@ -1,52 +1,71 @@
 import 'dart:async';
 import 'dart:js_interop';
+import 'dart:ui_web' as ui_web;
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_appauth_platform_interface/flutter_appauth_platform_interface.dart';
 import 'package:flutter_web_plugins/flutter_web_plugins.dart';
 import 'package:web/web.dart' as web;
 
 import 'src/appauth_interop.dart' as js;
+import 'src/pending_authorization.dart';
 import 'src/redirect_url.dart';
-
-typedef _Pending = ({
-  js.AuthorizationResponse response,
-  String? codeVerifier,
-  String? nonce,
-});
 
 /// Web implementation of [FlutterAppAuthPlatform], wrapping the AppAuth-JS
 /// (`@openid/appauth`) SDK that is bundled with this package.
 ///
 /// The authorization code flow with PKCE uses a full-page redirect (popups are
-/// not supported), so it spans two page loads: the call that starts sign in
-/// navigates away and its future never completes, while the call made after the
-/// redirect back — when the URL carries a `code` — resolves the result.
-/// Applications should therefore call [authorizeAndExchangeCode] again on
-/// startup when `Uri.base.queryParameters` contains `code`.
+/// not supported), so it spans two page loads: [authorize] and
+/// [authorizeAndExchangeCode] navigate away, and their futures only complete
+/// when the redirect could not be started or the user comes back without
+/// signing in. Once the authorization server has redirected back, the result is
+/// picked up with [resumePendingAuthorization], which applications should call
+/// on startup.
 class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
   static void registerWith(Registrar registrar) {
     final FlutterAppAuthWeb instance = FlutterAppAuthWeb();
     FlutterAppAuthPlatform.instance = instance;
-    // Load eagerly so the SDK can complete a redirect on the first frame.
-    unawaited(instance._ensureSdkLoaded());
+    // Load eagerly so the SDK can complete a redirect on the first frame. A
+    // failure here is reported by the call that needs the SDK, which retries.
+    instance._ensureSdkLoaded().ignore();
+    web.window.addEventListener(
+      'pageshow',
+      (web.PageTransitionEvent event) {
+        if (event.persisted) {
+          _cancelRedirect();
+        }
+      }.toJS,
+    );
   }
 
-  // Flutter serves a plugin's declared assets under `assets/packages/<name>/`.
-  static const String _bundleUrl =
-      'assets/packages/flutter_appauth_web/assets/appauth.bundle.js';
+  // Resolved through the asset manager so a custom asset base is respected.
+  static final String _bundleUrl = ui_web.assetManager.getAssetUrl(
+    'packages/flutter_appauth_web/assets/appauth.bundle.js',
+  );
+
+  static const String _pendingKey = 'flutter_appauth_web_pending_authorization';
+
+  static const String _authorizeErrorCode = 'authorize_failed';
+  static const String _authorizeAndExchangeCodeErrorCode =
+      'authorize_and_exchange_code_failed';
+  static const String _tokenErrorCode = 'token_failed';
 
   static Future<void>? _loadingFuture;
+  static Future<void>? _resumeFuture;
+
+  // The call that is waiting for the browser to navigate away, if any.
+  static Completer<Never>? _redirect;
+  static String? _redirectErrorCode;
 
   @override
   Future<AuthorizationResponse> authorize(AuthorizationRequest request) async {
-    final js.AuthorizationServiceConfiguration configuration =
-        await _resolveConfiguration(
-          request.serviceConfiguration,
-          request.issuer,
-          request.discoveryUrl,
-        );
-    final _Pending? pending = await _completeOrStartAuthorization(
-      configuration: configuration,
+    return _redirectToAuthorizationServer(
+      exchangeCode: false,
+      configuration: await _resolveConfiguration(
+        request.serviceConfiguration,
+        request.issuer,
+        request.discoveryUrl,
+      ),
       clientId: request.clientId,
       redirectUrl: request.redirectUrl,
       scopes: request.scopes,
@@ -55,14 +74,6 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
       promptValues: request.promptValues,
       responseMode: request.responseMode,
       additionalParameters: request.additionalParameters,
-    );
-    if (pending == null) {
-      return Completer<AuthorizationResponse>().future;
-    }
-    return AuthorizationResponse(
-      authorizationCode: pending.response.code,
-      codeVerifier: pending.codeVerifier,
-      nonce: pending.nonce,
     );
   }
 
@@ -70,14 +81,13 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
   Future<AuthorizationTokenResponse> authorizeAndExchangeCode(
     AuthorizationTokenRequest request,
   ) async {
-    final js.AuthorizationServiceConfiguration configuration =
-        await _resolveConfiguration(
-          request.serviceConfiguration,
-          request.issuer,
-          request.discoveryUrl,
-        );
-    final _Pending? pending = await _completeOrStartAuthorization(
-      configuration: configuration,
+    return _redirectToAuthorizationServer(
+      exchangeCode: true,
+      configuration: await _resolveConfiguration(
+        request.serviceConfiguration,
+        request.issuer,
+        request.discoveryUrl,
+      ),
       clientId: request.clientId,
       redirectUrl: request.redirectUrl,
       scopes: request.scopes,
@@ -87,30 +97,30 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
       responseMode: request.responseMode,
       additionalParameters: request.additionalParameters,
     );
-    if (pending == null) {
-      return Completer<AuthorizationTokenResponse>().future;
+  }
+
+  /// Completes the flow that [authorize] or [authorizeAndExchangeCode] started
+  /// in this tab before the redirect. Returns `null`, leaving the URL alone,
+  /// when the current URL carries no authorization response or one that does
+  /// not belong to that flow.
+  ///
+  /// [allowInsecureConnections] has no effect on the web.
+  @override
+  Future<AuthorizationResumeResponse?> resumePendingAuthorization({
+    String? clientSecret,
+    bool allowInsecureConnections = false,
+  }) async {
+    // The response can only be consumed once, so calls are serialized: one
+    // made while another is in flight finds the URL already cleaned up.
+    final Future<void>? previous = _resumeFuture;
+    final Completer<void> done = Completer<void>();
+    _resumeFuture = done.future;
+    try {
+      await previous;
+      return await _resume(clientSecret);
+    } finally {
+      done.complete();
     }
-    final js.TokenResponse token = await _performTokenRequest(
-      configuration: configuration,
-      clientId: request.clientId,
-      redirectUrl: request.redirectUrl,
-      clientSecret: request.clientSecret,
-      grantType: GrantType.authorizationCode,
-      authorizationCode: pending.response.code,
-      codeVerifier: pending.codeVerifier,
-      scopes: request.scopes,
-      additionalParameters: request.additionalParameters,
-    );
-    return AuthorizationTokenResponse(
-      token.accessToken,
-      token.refreshToken,
-      _expiration(token),
-      token.idToken,
-      token.tokenType,
-      _scopes(token),
-      null,
-      null,
-    );
   }
 
   @override
@@ -122,6 +132,7 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
           request.discoveryUrl,
         );
     final js.TokenResponse token = await _performTokenRequest(
+      errorCode: _tokenErrorCode,
       configuration: configuration,
       clientId: request.clientId,
       redirectUrl: request.redirectUrl,
@@ -156,7 +167,7 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
     if (endSessionEndpoint == null) {
       throw _exception(
         'end_session_failed',
-        'The discovered configuration has no end session endpoint.',
+        'The configuration has no end session endpoint.',
       );
     }
     // AppAuth-JS has no RP-initiated logout primitive, so redirect manually.
@@ -164,22 +175,135 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
     final Uri uri = endpoint.replace(
       queryParameters: <String, String>{
         ...endpoint.queryParameters,
+        ...?request.additionalParameters,
         if (request.idTokenHint != null) 'id_token_hint': request.idTokenHint!,
         if (request.postLogoutRedirectUrl != null)
           'post_logout_redirect_uri': request.postLogoutRedirectUrl!,
         if (request.state != null) 'state': request.state!,
-        ...?request.additionalParameters,
       },
     );
     web.window.location.assign(uri.toString());
     return EndSessionResponse(request.state);
   }
 
-  /// Resolves a pending authorization from the current URL, or starts a new one
-  /// and returns `null` while the browser navigates away. Throws when the URL
-  /// carries a response that cannot be completed, rather than looping into a
-  /// fresh request.
-  Future<_Pending?> _completeOrStartAuthorization({
+  Future<AuthorizationResumeResponse?> _resume(String? clientSecret) async {
+    final PendingAuthorization? pending = PendingAuthorization.tryDecode(
+      web.window.sessionStorage.getItem(_pendingKey),
+    );
+    // A response with another state (or none) is not the answer to the pending
+    // request. It may be the app's own `code` parameter, so leave it be.
+    if (pending == null ||
+        !hasAuthorizationResponse(Uri.base) ||
+        authorizationResponseState(Uri.base) != pending.state) {
+      return null;
+    }
+    final String errorCode = pending.exchangeCode
+        ? _authorizeAndExchangeCodeErrorCode
+        : _authorizeErrorCode;
+    await _ensureSdkLoaded();
+
+    final js.RedirectRequestHandler handler = js.createRedirectRequestHandler();
+    final js.AuthorizationNotifier notifier = js.AuthorizationNotifier();
+    handler.setAuthorizationNotifier(notifier);
+
+    js.AuthorizationRequest? request;
+    js.AuthorizationResponse? response;
+    js.OAuthError? error;
+    notifier.setAuthorizationListener(
+      (
+            js.AuthorizationRequest completedRequest,
+            js.AuthorizationResponse? completedResponse,
+            js.OAuthError? completedError,
+          ) {
+            request = completedRequest;
+            response = completedResponse;
+            error = completedError;
+          }
+          .toJS,
+    );
+
+    // Completion reads the response from the URL; capture a storage failure so
+    // it surfaces as the cause rather than as a generic "not handled".
+    Object? completionError;
+    try {
+      await handler.completeAuthorizationRequestIfPossible().toDart;
+    } catch (e) {
+      completionError = e;
+    }
+    web.window.sessionStorage.removeItem(_pendingKey);
+    _cleanUpRedirectUrl();
+
+    final js.AuthorizationRequest? completed = request;
+    if (completed == null || completed.state != pending.state) {
+      throw _exception(
+        errorCode,
+        completionError != null
+            ? 'Failed to complete the authorization response: $completionError'
+            : 'An authorization response was present but could not be '
+                  'completed, the pending request is missing from storage.',
+      );
+    }
+    if (error != null) {
+      throw _oauthException(errorCode, error);
+    }
+    final String? code = response?.code;
+    if (code == null) {
+      throw _exception(
+        errorCode,
+        'The authorization response has no authorization code.',
+      );
+    }
+
+    final String? codeVerifier = completed.internal?.getStringProperty(
+      'code_verifier',
+    );
+    final String? nonce = completed.extras?.getStringProperty('nonce');
+    if (!pending.exchangeCode) {
+      return AuthorizationResumeResponse.authorize(
+        AuthorizationResponse(
+          authorizationCode: code,
+          codeVerifier: codeVerifier,
+          nonce: nonce,
+        ),
+      );
+    }
+    // Like the other platforms, the exchange carries nothing from the
+    // authorization request besides what the grant itself requires.
+    final js.TokenResponse token = await _performTokenRequest(
+      errorCode: errorCode,
+      configuration: js.createServiceConfiguration(
+        authorizationEndpoint: pending.authorizationEndpoint,
+        tokenEndpoint: pending.tokenEndpoint,
+      ),
+      clientId: completed.clientId,
+      redirectUrl: completed.redirectUri,
+      clientSecret: clientSecret,
+      grantType: GrantType.authorizationCode,
+      authorizationCode: code,
+      codeVerifier: codeVerifier,
+    );
+    return AuthorizationResumeResponse.token(
+      AuthorizationTokenResponse(
+        token.accessToken,
+        token.refreshToken,
+        _expiration(token),
+        token.idToken,
+        token.tokenType,
+        _scopes(token),
+        null,
+        null,
+      ),
+    );
+  }
+
+  /// Sends the browser to the authorization server. What is needed to finish
+  /// the flow after the redirect back is stored first.
+  ///
+  /// Throws when the redirect cannot be started. Otherwise the page unloads,
+  /// and the returned future only completes (with a cancellation) if the user
+  /// navigates back to a page the browser kept alive.
+  Future<Never> _redirectToAuthorizationServer({
+    required bool exchangeCode,
     required js.AuthorizationServiceConfiguration configuration,
     required String clientId,
     required String redirectUrl,
@@ -190,87 +314,76 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
     required String? responseMode,
     required Map<String, String>? additionalParameters,
   }) async {
-    final js.RedirectRequestHandler handler = js.createRedirectRequestHandler();
-    final js.AuthorizationNotifier notifier = js.AuthorizationNotifier();
-    handler.setAuthorizationNotifier(notifier);
-
-    final Completer<_Pending> completer = Completer<_Pending>();
-    notifier.setAuthorizationListener(
-      (
-            js.AuthorizationRequest request,
-            js.AuthorizationResponse? response,
-            js.OAuthError? error,
-          ) {
-            if (completer.isCompleted) {
-              return;
-            }
-            if (response != null) {
-              completer.complete((
-                response: response,
-                codeVerifier: request.internal?.getStringProperty(
-                  'code_verifier',
-                ),
-                nonce: request.extras?.getStringProperty('nonce'),
-              ));
-            } else if (error != null) {
-              completer.completeError(
-                _oauthException('authorize_failed', error),
-              );
-            }
-          }
-          .toJS,
-    );
-
-    // Completion reads the response from the URL; capture a storage failure so
-    // it surfaces as the cause rather than as a generic "not handled".
-    Object? completionError;
-    try {
-      await handler.completeAuthorizationRequestIfPossible().toDart;
-    } catch (error) {
-      completionError = error;
-    }
-
-    if (completer.isCompleted) {
-      _cleanUpRedirectUrl();
-      return completer.future;
-    }
-
-    if (hasAuthorizationResponse(Uri.base)) {
-      _cleanUpRedirectUrl();
-      throw _exception(
-        'authorize_failed',
-        completionError != null
-            ? 'Failed to complete the authorization response: $completionError'
-            : 'An authorization response was present but could not be '
-                  'completed, usually a state mismatch or a pending request '
-                  'missing from storage.',
-      );
-    }
-
+    final String errorCode = exchangeCode
+        ? _authorizeAndExchangeCodeErrorCode
+        : _authorizeErrorCode;
     final js.AuthorizationRequest request = js.AuthorizationRequest(
       js.AuthorizationRequestJson(
         response_type: 'code',
         client_id: clientId,
         redirect_uri: redirectUrl,
-        scope: scopes == null || scopes.isEmpty ? 'openid' : scopes.join(' '),
+        // No scope is sent when none is given, as on the other platforms.
+        scope: scopes == null || scopes.isEmpty ? null : scopes.join(' '),
         extras: js.jsObjectFrom(<String, String>{
+          ...?additionalParameters,
           if (nonce != null) 'nonce': nonce,
           if (loginHint != null) 'login_hint': loginHint,
           if (promptValues != null && promptValues.isNotEmpty)
             'prompt': promptValues.join(' '),
           if (responseMode != null) 'response_mode': responseMode,
-          ...?additionalParameters,
         }),
       ),
     );
-    handler.performAuthorizationRequest(configuration, request);
-    return null;
+    // Session storage, like the SDK's own request: per tab, so two tabs signing
+    // in at once do not overwrite each other.
+    web.window.sessionStorage.setItem(
+      _pendingKey,
+      PendingAuthorization(
+        state: request.state,
+        exchangeCode: exchangeCode,
+        authorizationEndpoint: configuration.authorizationEndpoint!,
+        tokenEndpoint: configuration.tokenEndpoint!,
+      ).encode(),
+    );
+    final js.StartResult result = await js
+        .startAuthorization(configuration, request)
+        .toDart;
+    if (!result.ok) {
+      web.window.sessionStorage.removeItem(_pendingKey);
+      throw _oauthException(errorCode, result.error);
+    }
+    _redirectErrorCode = errorCode;
+    return (_redirect = Completer<Never>()).future;
+  }
+
+  // The page was restored from the back/forward cache: the user went back from
+  // the authorization server instead of signing in. The pending record is kept,
+  // going forward again and signing in still works.
+  static void _cancelRedirect() {
+    final Completer<Never>? redirect = _redirect;
+    _redirect = null;
+    if (redirect == null) {
+      return;
+    }
+    const String message = 'The user navigated back without signing in.';
+    redirect.completeError(
+      FlutterAppAuthUserCancelledException(
+        code: _redirectErrorCode!,
+        message: message,
+        platformErrorDetails: FlutterAppAuthPlatformErrorDetails(
+          error: 'user_cancelled',
+          errorDescription: message,
+        ),
+      ),
+    );
   }
 
   // AppAuth-JS only serializes client_id/redirect_uri/grant_type/code/
   // refresh_token; client_secret, scope and the PKCE verifier must travel
-  // through extras to reach the token endpoint.
+  // through extras to reach the token endpoint. The additional parameters come
+  // first so they cannot replace any of those.
   Future<js.TokenResponse> _performTokenRequest({
+    required String errorCode,
     required js.AuthorizationServiceConfiguration configuration,
     required String clientId,
     required String redirectUrl,
@@ -290,10 +403,10 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
         code: authorizationCode,
         refresh_token: refreshToken,
         extras: js.jsObjectFrom(<String, String>{
+          ...?additionalParameters,
           if (codeVerifier != null) 'code_verifier': codeVerifier,
           if (clientSecret != null) 'client_secret': clientSecret,
           if (scopes != null && scopes.isNotEmpty) 'scope': scopes.join(' '),
-          ...?additionalParameters,
         }),
       ),
     );
@@ -301,7 +414,7 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
         .performTokenRequest(configuration, request)
         .toDart;
     if (!result.ok) {
-      throw _oauthException('token_failed', result.error);
+      throw _oauthException(errorCode, result.error);
     }
     return result.response!;
   }
@@ -332,7 +445,16 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
     if (!result.ok) {
       throw _oauthException('discovery_failed', result.error);
     }
-    return result.configuration!;
+    final js.AuthorizationServiceConfiguration configuration =
+        result.configuration!;
+    if (configuration.authorizationEndpoint == null ||
+        configuration.tokenEndpoint == null) {
+      throw _exception(
+        'discovery_failed',
+        'The discovery document has no authorization or token endpoint.',
+      );
+    }
+    return configuration;
   }
 
   Future<void> _ensureSdkLoaded() {
@@ -389,9 +511,10 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
     return completer.future;
   }
 
+  // Flutter keeps its own entry in the history state, so it is passed through.
   void _cleanUpRedirectUrl() {
     web.window.history.replaceState(
-      null,
+      web.window.history.state,
       '',
       redirectUrlWithoutResponse(Uri.base),
     );
@@ -430,18 +553,27 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
     );
   }
 
-  static FlutterAppAuthPlatformException _oauthException(
-    String code,
-    js.OAuthError? error,
-  ) {
+  // `access_denied` is what an authorization server answers when the user
+  // declines, which the other platforms report as a cancellation.
+  static PlatformException _oauthException(String code, js.OAuthError? error) {
+    final String message = error?.errorDescription ?? error?.error ?? code;
+    final FlutterAppAuthPlatformErrorDetails details =
+        FlutterAppAuthPlatformErrorDetails(
+          error: error?.error ?? code,
+          errorDescription: error?.errorDescription,
+          errorUri: error?.errorUri,
+        );
+    if (error?.error == 'access_denied') {
+      return FlutterAppAuthUserCancelledException(
+        code: code,
+        message: message,
+        platformErrorDetails: details,
+      );
+    }
     return FlutterAppAuthPlatformException(
       code: code,
-      message: error?.errorDescription ?? error?.error ?? code,
-      platformErrorDetails: FlutterAppAuthPlatformErrorDetails(
-        error: error?.error ?? code,
-        errorDescription: error?.errorDescription,
-        errorUri: error?.errorUri,
-      ),
+      message: message,
+      platformErrorDetails: details,
     );
   }
 

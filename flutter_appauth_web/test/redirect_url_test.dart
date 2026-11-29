@@ -2,6 +2,43 @@ import 'package:flutter_appauth_web/src/redirect_url.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('authorizationResponseState', () {
+    test('reads the state of a query response', () {
+      expect(
+        authorizationResponseState(Uri.parse('https://app/?code=abc&state=s')),
+        's',
+      );
+    });
+
+    test('reads the state of a fragment response', () {
+      expect(
+        authorizationResponseState(Uri.parse('https://app/#error=e&state=s')),
+        's',
+      );
+    });
+
+    test('prefers the query, like the response parser', () {
+      expect(
+        authorizationResponseState(
+          Uri.parse('https://app/?code=abc&state=q#code=def&state=f'),
+        ),
+        'q',
+      );
+    });
+
+    test('is null without a response or without a state', () {
+      expect(
+        authorizationResponseState(Uri.parse('https://app/?state=s')),
+        isNull,
+      );
+      expect(
+        authorizationResponseState(Uri.parse('https://app/?code=abc')),
+        isNull,
+      );
+      expect(authorizationResponseState(Uri.parse('https://app/')), isNull);
+    });
+  });
+
   group('hasAuthorizationResponse', () {
     test('detects code in the query', () {
       expect(

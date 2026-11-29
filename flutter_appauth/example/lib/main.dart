@@ -17,8 +17,9 @@ class MyApp extends StatefulWidget {
   State<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> {
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   bool _isBusy = false;
+  bool _isAuthFlowInProgress = false;
   final FlutterAppAuth _appAuth = const FlutterAppAuth();
 
   String? _codeVerifier;
@@ -44,7 +45,8 @@ class _MyAppState extends State<MyApp> {
   // For a list of client IDs, go to https://demo.duendesoftware.com
   final String _clientId = 'interactive.public';
   // On the web the redirect must be a URL served by this app (and registered
-  // with the identity provider). On other platforms a custom scheme is used.
+  // with the identity provider), so run the example with --web-port=8080. On
+  // other platforms a custom scheme is used.
   final String _redirectUrl = kIsWeb
       ? 'http://localhost:8080/'
       : 'com.duendesoftware.demo:/oauthredirect';
@@ -68,6 +70,9 @@ class _MyAppState extends State<MyApp> {
     endSessionEndpoint: 'https://demo.duendesoftware.com/connect/endsession',
   );
 
+  bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   /// Whether the example is running on an Apple mobile platform (iOS).
   bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -80,14 +85,45 @@ class _MyAppState extends State<MyApp> {
   @override
   void initState() {
     super.initState();
-    // On the web the authorization flow uses a full-page redirect. When the
-    // identity provider redirects back, the URL contains an authorization
-    // `code` (success) or an `error` (failure); in both cases complete the
-    // pending sign in so the result — tokens or an error — is surfaced.
-    if (kIsWeb) {
-      final Map<String, String> parameters = Uri.base.queryParameters;
-      if (parameters.containsKey('code') || parameters.containsKey('error')) {
-        _signInWithAutoCodeExchange();
+    WidgetsBinding.instance.addObserver(this);
+    
+    /*
+      On Android, the OS can recreate the host Activity (and with it this
+      Flutter engine/widget tree) while the authorization browser is in the
+      foreground, e.g. to reclaim memory. When that happens the auth result
+      arrives natively with nothing on the Dart side awaiting it, so it's
+      stored and can be retrieved once the app has reinitialized by calling
+      resumePendingAuthorization().
+      In these cases, the initState invocation
+      and the app's resumed state have no reliable order, so
+      resumePendingAuthorization is called from both events, see
+      didChangeAppLifecycleState.
+      To test this on Android, enable "Don't keep activities" in the
+      developer options, start a sign in flow and then complete it. The
+      Activity will have been destroyed and recreated in the background.
+      On the web every sign in is a full-page redirect that reloads the app,
+      so this is also how the result is retrieved there once the identity
+      provider has redirected back.
+      Always returns null on other platforms, so can be called unconditionally.
+    */
+    _resumePendingAuthorization();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _resumePendingAuthorization();
+      if (_isAuthFlowInProgress) {
+        setState(() {
+          _isAuthFlowInProgress = false;
+          _clearBusyState();
+        });
       }
     }
   }
@@ -128,6 +164,17 @@ class _MyAppState extends State<MyApp> {
                   child: const Text('Sign in with auto code exchange'),
                   onPressed: () => _signInWithAutoCodeExchange(),
                 ),
+                if (_isAndroid)
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: ElevatedButton(
+                      child: const Text(
+                        'Resume pending authorization',
+                        textAlign: TextAlign.center,
+                      ),
+                      onPressed: () => _resumePendingAuthorization(),
+                    ),
+                  ),
                 if (_isApplePlatform)
                   Padding(
                     padding: const EdgeInsets.all(8.0),
@@ -142,7 +189,7 @@ class _MyAppState extends State<MyApp> {
                               .ephemeralAsWebAuthenticationSession),
                     ),
                   ),
-                if (_isIOS)
+                if (_isIOS) ...[
                   Padding(
                     padding: const EdgeInsets.all(8.0),
                     child: ElevatedButton(
@@ -156,6 +203,55 @@ class _MyAppState extends State<MyApp> {
                               ExternalUserAgent.sfSafariViewController),
                     ),
                   ),
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: ElevatedButton(
+                      child: const Text(
+                        'Auto code exchange using system browser (iOS only)',
+                        textAlign: TextAlign.center,
+                      ),
+                      onPressed: () => _signInWithAutoCodeExchange(
+                          externalUserAgent:
+                              ExternalUserAgent.customBrowserSafari),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: ElevatedButton(
+                      child: const Text(
+                        'Auto code exchange using Chrome (iOS only)',
+                        textAlign: TextAlign.center,
+                      ),
+                      onPressed: () => _signInWithAutoCodeExchange(
+                          externalUserAgent:
+                              ExternalUserAgent.customBrowserChrome),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: ElevatedButton(
+                      child: const Text(
+                        'Auto code exchange using Firefox (iOS only)',
+                        textAlign: TextAlign.center,
+                      ),
+                      onPressed: () => _signInWithAutoCodeExchange(
+                          externalUserAgent:
+                              ExternalUserAgent.customBrowserFirefox),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: ElevatedButton(
+                      child: const Text(
+                        'Auto code exchange using Opera (iOS only)',
+                        textAlign: TextAlign.center,
+                      ),
+                      onPressed: () => _signInWithAutoCodeExchange(
+                          externalUserAgent:
+                              ExternalUserAgent.customBrowserOpera),
+                    ),
+                  ),
+                ],
                 ElevatedButton(
                   onPressed: _refreshToken != null ? _refresh : null,
                   child: const Text('Refresh token'),
@@ -361,25 +457,77 @@ class _MyAppState extends State<MyApp> {
     }
   }
 
+  Future<void> _resumePendingAuthorization() async {
+    // Only clear the busy state if this invocation set it. This is called on
+    // every app resume, so a null result must not clear the busy state of a
+    // regular sign in flow (or another resume invocation) that is in progress.
+    bool didSetBusyState = false;
+    try {
+      // If a pending authorizeAndExchangeCode() flow is resumed, the code
+      // exchange happens as part of this call. Pass the same clientSecret and
+      // allowInsecureConnections values as for the original request here, if
+      // your app uses them.
+      final AuthorizationResumeResponse? result =
+          await _appAuth.resumePendingAuthorization();
+      // Returns null when there was nothing pending, e.g. on a normal app
+      // start rather than a resumption after the Activity was recreated.
+      if (result == null) {
+        return;
+      }
+      _setBusyState();
+      didSetBusyState = true;
+
+      // The response depends on whether the pending flow was started with
+      // authorize() or authorizeAndExchangeCode(). The response can be handled
+      // just like any standard sign in response.
+      switch (result) {
+        case AuthorizationResumeResponseAuthorize(:final response):
+          _processAuthResponse(response);
+        case AuthorizationResumeResponseToken(:final response):
+          _processAuthTokenResponse(response);
+          await _testApi(response);
+      }
+    } catch (e) {
+      _handleError(e);
+    } finally {
+      if (didSetBusyState) {
+        _clearBusyState();
+      }
+    }
+  }
+
+  bool _isCustomBrowser(ExternalUserAgent externalUserAgent) {
+    return externalUserAgent == ExternalUserAgent.customBrowserSafari ||
+        externalUserAgent == ExternalUserAgent.customBrowserChrome ||
+        externalUserAgent == ExternalUserAgent.customBrowserFirefox ||
+        externalUserAgent == ExternalUserAgent.customBrowserOpera;
+  }
+
   Future<void> _signInWithAutoCodeExchange(
       {ExternalUserAgent externalUserAgent =
           ExternalUserAgent.asWebAuthenticationSession}) async {
     try {
-      _setBusyState();
+      _setBusyState(isAuthFlow: _isCustomBrowser(externalUserAgent));
 
       /*
         This shows that we can also explicitly specify the endpoints rather than
         getting from the details from the discovery document.
       */
-      final AuthorizationTokenResponse result =
-          await _appAuth.authorizeAndExchangeCode(
+      final Future<AuthorizationTokenResponse> authRequest =
+          _appAuth.authorizeAndExchangeCode(
         AuthorizationTokenRequest(_clientId, _redirectUrl,
             serviceConfiguration: _serviceConfiguration,
             scopes: _scopes,
             externalUserAgent: externalUserAgent),
       );
 
-      /* 
+      // Apply timeout only when using an external browser user agent.
+      final AuthorizationTokenResponse result =
+          _isCustomBrowser(externalUserAgent)
+              ? await authRequest.timeout(const Duration(minutes: 2))
+              : await authRequest;
+
+      /*
         This code block demonstrates passing in values for the prompt
         parameter. In this case it prompts the user login even if they have
         already signed in. the list of supported values depends on the
@@ -432,10 +580,13 @@ class _MyAppState extends State<MyApp> {
     });
   }
 
-  void _setBusyState() {
+  void _setBusyState({bool? isAuthFlow}) {
     setState(() {
       _error = '';
       _isBusy = true;
+      if (isAuthFlow != null) {
+        _isAuthFlowInProgress = isAuthFlow;
+      }
     });
   }
 

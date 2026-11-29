@@ -33,6 +33,8 @@ static NSString *const AUTHORIZE_AND_EXCHANGE_CODE_METHOD =
     @"authorizeAndExchangeCode";
 static NSString *const TOKEN_METHOD = @"token";
 static NSString *const END_SESSION_METHOD = @"endSession";
+static NSString *const RESUME_PENDING_AUTHORIZATION_METHOD =
+    @"resumePendingAuthorization";
 static NSString *const AUTHORIZE_ERROR_CODE = @"authorize_failed";
 static NSString *const AUTHORIZE_AND_EXCHANGE_CODE_ERROR_CODE =
     @"authorize_and_exchange_code_failed";
@@ -61,7 +63,11 @@ static NSString *const END_SESSION_ERROR_MESSAGE_FORMAT =
 typedef NS_ENUM(NSInteger, ExternalUserAgent) {
   ASWebAuthenticationSession,
   EphemeralASWebAuthenticationSession,
-  SafariViewController
+  SafariViewController,
+  CustomBrowserSafari,
+  CustomBrowserChrome,
+  CustomBrowserFirefox,
+  CustomBrowserOpera
 };
 
 @interface AppAuthAuthorization : NSObject
