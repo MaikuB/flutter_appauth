@@ -5,6 +5,10 @@
 * [Android] Fixed `endSession` throwing an uncaught `ActivityNotFoundException` instead of returning a `no_browser_available` error when no suitable browser is installed
 * [Android] The browser is now selected for each request instead of once when the plugin is attached, so browsers installed, updated or uninstalled while the app is running are picked up. As a result, the Custom Tabs connection is no longer opened and warmed up when the app starts, so the first Custom Tab of each sign-in or sign-out may open slightly slower
 
+## [13.1.0]
+
+* [Android] added `resumePendingAuthorization()` and `AuthorizationResumeResponse` types to support resuming a pending authorization after host Activity recreation. Thanks to the PR from [moritz-j](https://github.com/moritz-j)
+
 ## [13.0.0]
 
 * **Breaking change** updated minimum supported SDK version to Flutter 3.44.0/Dart 3.12.0
