@@ -14,6 +14,7 @@
 - [Android setup](#android-setup)
 - [iOS/macOS setup](#iosmacos-setup)
   - [Using https redirect URIs on iOS 17.4+](#using-https-redirect-uris-on-ios-174)
+- [Web setup](#web-setup)
 - [API docs](#api-docs)
 - [FAQs](#faqs)
 
@@ -311,6 +312,21 @@ Requirements when using an `https` redirect URI:
    ```
 
 3. **Register both redirect URIs with your identity provider** if you support older devices, since OAuth servers match `redirect_uri` exactly. Keep the custom scheme registered in `Info.plist` (see above) for the fallback path.
+
+
+## Web setup
+
+Web support is provided by the [`flutter_appauth_web`](https://pub.dev/packages/flutter_appauth_web) package, which wraps the official [AppAuth-JS](https://github.com/openid/AppAuth-JS) SDK. It is endorsed, so it is pulled in automatically when you build for the web, so no extra dependency or `web/index.html` changes are required.
+
+A few things to be aware of on the web:
+
+* Only the authorization code flow with PKCE via a full-page redirect is supported (no popups). PKCE requires a secure context (HTTPS or `localhost`).
+* The `redirectUrl` (and `postLogoutRedirectUrl`) must be a URL served by your app and registered with your identity provider, for example `http://localhost:8080/` during development.
+* Because the flow uses a redirect, `authorize` and `authorizeAndExchangeCode` navigate away and their futures do not complete. After the identity provider has redirected back, call `resumePendingAuthorization()` (for example on startup) to get the result. It returns an authorization code or tokens depending on which of the two started the flow, and `null` when there is nothing to complete.
+
+To try the example app on the web, run it on the port its redirect URL uses: `flutter run -d chrome --web-port=8080`.
+
+See the [`flutter_appauth_web` README](https://github.com/MaikuB/flutter_appauth/tree/master/flutter_appauth_web) for more details.
 
 
 ## API docs
