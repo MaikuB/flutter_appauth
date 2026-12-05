@@ -33,9 +33,10 @@ The web flow uses a full-page redirect (popups are not supported):
    pending request. For a flow started with `authorize` it returns the
    authorization code, for one started with `authorizeAndExchangeCode` it also
    exchanges the code and returns the tokens. An error from the authorization
-   server is thrown, `access_denied` as a
-   `FlutterAppAuthUserCancelledException`. It returns `null` when there is
-   nothing to complete, so it can be called unconditionally.
+   server, `access_denied` included, is thrown as a
+   `FlutterAppAuthPlatformException`, as on the other platforms. It returns
+   `null` when there is nothing to complete, so it can be called
+   unconditionally.
 
 A minimal example for handling the redirect on startup:
 
@@ -78,6 +79,9 @@ If the original request used a `clientSecret`, pass the same value to
   back to the tab that started it. Each tab can have one sign in under way.
 * Discovery and token requests are made by the browser, so the authorization
   server must allow them with CORS.
+* A `clientSecret` is sent in the request body (`client_secret_post`), not with
+  HTTP Basic as on Android and iOS, because an `Authorization` header would
+  need a CORS preflight. The server has to accept that method for the client.
 * AppAuth-JS does not validate ID tokens. A `nonce` you pass is sent and
   returned to you, but unlike on Android and iOS none is generated and the ID
   token is not checked against it.

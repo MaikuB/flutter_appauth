@@ -20,6 +20,11 @@ class QueryFirstStringUtils extends appauth.BasicQueryStringUtils {
     const fromFragment = this.parseQueryString(input.hash);
     return hasAuthorizationResponse(fromFragment) ? fromFragment : fromQuery;
   }
+
+  // The SDK only calls decodeURIComponent, which leaves form-encoded `+` as is.
+  parseQueryString(query) {
+    return super.parseQueryString(query.replace(/\+/g, '%20'));
+  }
 }
 
 // `state` is correlation data, not a response on its own.
@@ -79,16 +84,24 @@ class BodyPreservingRequestor extends appauth.FetchRequestor {
   }
 }
 
-// AppAuth-JS rejects with an AppAuthError whose `extras` is a Token/Authorization
-// error carrying the structured fields; flatten them for the Dart boundary.
+// Flattens a rejection for the Dart boundary. An AppAuthError either carries a
+// Token/Authorization error in `extras`, or a code in `message` with the
+// description as a string `extras` (ours, and the SDK's HTTP status errors).
 function normalizeError(e, fallbackCode) {
-  const extras = (e && e.extras) || {};
+  const extras = e && e.extras;
+  if (extras && typeof extras === 'object' && extras.error) {
+    return {
+      error: extras.error,
+      errorDescription: extras.errorDescription,
+      errorUri: extras.errorUri,
+    };
+  }
+  if (typeof extras === 'string') {
+    return { error: e.message || fallbackCode, errorDescription: extras };
+  }
   return {
-    error: extras.error || fallbackCode || 'unknown_error',
-    errorDescription: extras.errorDescription ||
-        (typeof extras === 'string' && extras) ||
-        String((e && e.message) || e || ''),
-    errorUri: extras.errorUri,
+    error: fallbackCode || 'unknown_error',
+    errorDescription: String((e && e.message) || e || ''),
   };
 }
 
@@ -120,17 +133,56 @@ class AwaitableRedirectRequestHandler extends appauth.RedirectRequestHandler {
     ]);
     this.locationLike.assign(this.buildRequestUrl(configuration, request));
   }
+
+  // The stock version appends `?` to the endpoint unconditionally, which breaks
+  // an endpoint that already has a query (Azure AD B2C's `?p=<policy>`). Build
+  // it without that query, then put the endpoint's own parameters first.
+  buildRequestUrl(configuration, request) {
+    const endpoint = new URL(configuration.authorizationEndpoint);
+    const base = endpoint.origin + endpoint.pathname;
+    const built = new URL(super.buildRequestUrl(
+      new appauth.AuthorizationServiceConfiguration({
+        ...configuration.toJson(),
+        authorization_endpoint: base,
+      }),
+      request,
+    ));
+    const url = new URL(base);
+    endpoint.searchParams.forEach((value, key) => {
+      if (!built.searchParams.has(key)) url.searchParams.append(key, value);
+    });
+    built.searchParams.forEach((value, key) => url.searchParams.append(key, value));
+    return url.toString();
+  }
 }
 
 // Session storage is per tab, and the redirect comes back to the same tab. With
 // local storage two tabs signing in would overwrite each other's request.
-function createRedirectRequestHandler() {
+//
+// `href` is the URL the response was seen in. The SDK reads the location only
+// after the bundle has loaded, and by then a router may have rewritten it.
+function createRedirectRequestHandler(href) {
   return new AwaitableRedirectRequestHandler(
     new appauth.LocalStorageBackend(window.sessionStorage),
     new QueryFirstStringUtils(),
-    window.location,
+    href ? snapshotLocation(href) : window.location,
     new appauth.DefaultCrypto(),
   );
+}
+
+function snapshotLocation(href) {
+  const url = new URL(href);
+  return {
+    hash: url.hash,
+    host: url.host,
+    origin: url.origin,
+    hostname: url.hostname,
+    pathname: url.pathname,
+    port: url.port,
+    protocol: url.protocol,
+    search: url.search,
+    assign: (target) => window.location.assign(target),
+  };
 }
 
 async function startAuthorization(configuration, request) {
@@ -152,7 +204,9 @@ async function fetchServiceConfiguration(issuer, discoveryUrl, requestor) {
         ? new appauth.AuthorizationServiceConfiguration(
             await req.xhr({ url: discoveryUrl, method: 'GET', dataType: 'json' }))
         : await appauth.AuthorizationServiceConfiguration.fetchFromIssuer(
-            issuer, req);
+            // The SDK appends `/.well-known/...` as is, so `https://idp/`
+            // would become `https://idp//.well-known/...`.
+            issuer.replace(/\/+$/, ''), req);
     return { ok: true, configuration };
   } catch (e) {
     return { ok: false, error: normalizeError(e, 'discovery_failed') };

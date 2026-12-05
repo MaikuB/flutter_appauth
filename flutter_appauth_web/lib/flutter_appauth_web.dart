@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:ui_web' as ui_web;
 
-import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_appauth_platform_interface/flutter_appauth_platform_interface.dart';
 import 'package:flutter_web_plugins/flutter_web_plugins.dart';
 import 'package:web/web.dart' as web;
@@ -51,52 +50,95 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
   static const String _tokenErrorCode = 'token_failed';
 
   static Future<void>? _loadingFuture;
-  static Future<void>? _resumeFuture;
+
+  // Starting and resuming both read and write the pending record and the SDK's
+  // request, so they take turns.
+  static Future<void>? _queue;
 
   // The call that is waiting for the browser to navigate away, if any.
   static Completer<Never>? _redirect;
   static String? _redirectErrorCode;
 
+  // A second start would replace the pending record while the SDK still
+  // stores and redirects the first request.
+  static bool _starting = false;
+
   @override
-  Future<AuthorizationResponse> authorize(AuthorizationRequest request) async {
-    return _redirectToAuthorizationServer(
-      exchangeCode: false,
-      configuration: await _resolveConfiguration(
-        request.serviceConfiguration,
-        request.issuer,
-        request.discoveryUrl,
-      ),
-      clientId: request.clientId,
-      redirectUrl: request.redirectUrl,
-      scopes: request.scopes,
-      nonce: request.nonce,
-      loginHint: request.loginHint,
-      promptValues: request.promptValues,
-      responseMode: request.responseMode,
-      additionalParameters: request.additionalParameters,
-    );
+  Future<AuthorizationResponse> authorize(AuthorizationRequest request) {
+    return _guardStart(_authorizeErrorCode, () async {
+      return _redirectToAuthorizationServer(
+        exchangeCode: false,
+        configuration: await _resolveConfiguration(
+          request.serviceConfiguration,
+          request.issuer,
+          request.discoveryUrl,
+        ),
+        clientId: request.clientId,
+        redirectUrl: request.redirectUrl,
+        scopes: request.scopes,
+        nonce: request.nonce,
+        loginHint: request.loginHint,
+        promptValues: request.promptValues,
+        responseMode: request.responseMode,
+        additionalParameters: request.additionalParameters,
+      );
+    });
   }
 
   @override
   Future<AuthorizationTokenResponse> authorizeAndExchangeCode(
     AuthorizationTokenRequest request,
+  ) {
+    return _guardStart(_authorizeAndExchangeCodeErrorCode, () async {
+      return _redirectToAuthorizationServer(
+        exchangeCode: true,
+        configuration: await _resolveConfiguration(
+          request.serviceConfiguration,
+          request.issuer,
+          request.discoveryUrl,
+        ),
+        clientId: request.clientId,
+        redirectUrl: request.redirectUrl,
+        scopes: request.scopes,
+        nonce: request.nonce,
+        loginHint: request.loginHint,
+        promptValues: request.promptValues,
+        responseMode: request.responseMode,
+        additionalParameters: request.additionalParameters,
+      );
+    });
+  }
+
+  // The check runs before the first await, so a second call is refused rather
+  // than replacing the first one's record. That holds until the page unloads,
+  // or until the user comes back from the authorization server with Back.
+  Future<Never> _guardStart(
+    String errorCode,
+    Future<void> Function() start,
   ) async {
-    return _redirectToAuthorizationServer(
-      exchangeCode: true,
-      configuration: await _resolveConfiguration(
-        request.serviceConfiguration,
-        request.issuer,
-        request.discoveryUrl,
-      ),
-      clientId: request.clientId,
-      redirectUrl: request.redirectUrl,
-      scopes: request.scopes,
-      nonce: request.nonce,
-      loginHint: request.loginHint,
-      promptValues: request.promptValues,
-      responseMode: request.responseMode,
-      additionalParameters: request.additionalParameters,
-    );
+    if (_starting || _redirect != null) {
+      throw _exception(errorCode, 'Another authorization is already started.');
+    }
+    _starting = true;
+    try {
+      await _serialized(start);
+    } finally {
+      _starting = false;
+    }
+    _redirectErrorCode = errorCode;
+    return (_redirect = Completer<Never>()).future;
+  }
+
+  static Future<T> _serialized<T>(Future<T> Function() action) async {
+    final Future<void>? previous = _queue;
+    final Completer<void> done = Completer<void>();
+    _queue = done.future;
+    try {
+      await previous;
+      return await action();
+    } finally {
+      done.complete();
+    }
   }
 
   /// Completes the flow that [authorize] or [authorizeAndExchangeCode] started
@@ -110,17 +152,11 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
     String? clientSecret,
     bool allowInsecureConnections = false,
   }) async {
-    // The response can only be consumed once, so calls are serialized: one
-    // made while another is in flight finds the URL already cleaned up.
-    final Future<void>? previous = _resumeFuture;
-    final Completer<void> done = Completer<void>();
-    _resumeFuture = done.future;
-    try {
-      await previous;
-      return await _resume(clientSecret);
-    } finally {
-      done.complete();
-    }
+    // Read now: a router may rewrite the URL while the SDK is loading. The
+    // response can only be consumed once, so a second call made while one is
+    // in flight finds the pending record gone.
+    final Uri location = Uri.base;
+    return _serialized(() => _resume(location, clientSecret));
   }
 
   @override
@@ -186,15 +222,18 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
     return EndSessionResponse(request.state);
   }
 
-  Future<AuthorizationResumeResponse?> _resume(String? clientSecret) async {
+  Future<AuthorizationResumeResponse?> _resume(
+    Uri location,
+    String? clientSecret,
+  ) async {
     final PendingAuthorization? pending = PendingAuthorization.tryDecode(
       web.window.sessionStorage.getItem(_pendingKey),
     );
     // A response with another state (or none) is not the answer to the pending
     // request. It may be the app's own `code` parameter, so leave it be.
     if (pending == null ||
-        !hasAuthorizationResponse(Uri.base) ||
-        authorizationResponseState(Uri.base) != pending.state) {
+        !hasAuthorizationResponse(location) ||
+        authorizationResponseState(location) != pending.state) {
       return null;
     }
     final String errorCode = pending.exchangeCode
@@ -202,7 +241,9 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
         : _authorizeErrorCode;
     await _ensureSdkLoaded();
 
-    final js.RedirectRequestHandler handler = js.createRedirectRequestHandler();
+    final js.RedirectRequestHandler handler = js.createRedirectRequestHandler(
+      location.toString(),
+    );
     final js.AuthorizationNotifier notifier = js.AuthorizationNotifier();
     handler.setAuthorizationNotifier(notifier);
 
@@ -299,10 +340,8 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
   /// Sends the browser to the authorization server. What is needed to finish
   /// the flow after the redirect back is stored first.
   ///
-  /// Throws when the redirect cannot be started. Otherwise the page unloads,
-  /// and the returned future only completes (with a cancellation) if the user
-  /// navigates back to a page the browser kept alive.
-  Future<Never> _redirectToAuthorizationServer({
+  /// Throws when the redirect cannot be started.
+  Future<void> _redirectToAuthorizationServer({
     required bool exchangeCode,
     required js.AuthorizationServiceConfiguration configuration,
     required String clientId,
@@ -352,8 +391,6 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
       web.window.sessionStorage.removeItem(_pendingKey);
       throw _oauthException(errorCode, result.error);
     }
-    _redirectErrorCode = errorCode;
-    return (_redirect = Completer<Never>()).future;
   }
 
   // The page was restored from the back/forward cache: the user went back from
@@ -553,27 +590,20 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
     );
   }
 
-  // `access_denied` is what an authorization server answers when the user
-  // declines, which the other platforms report as a cancellation.
-  static PlatformException _oauthException(String code, js.OAuthError? error) {
-    final String message = error?.errorDescription ?? error?.error ?? code;
-    final FlutterAppAuthPlatformErrorDetails details =
-        FlutterAppAuthPlatformErrorDetails(
-          error: error?.error ?? code,
-          errorDescription: error?.errorDescription,
-          errorUri: error?.errorUri,
-        );
-    if (error?.error == 'access_denied') {
-      return FlutterAppAuthUserCancelledException(
-        code: code,
-        message: message,
-        platformErrorDetails: details,
-      );
-    }
+  // Like the other platforms, an error from the server (`access_denied`
+  // included) is not a cancellation; only closing the browser is.
+  static FlutterAppAuthPlatformException _oauthException(
+    String code,
+    js.OAuthError? error,
+  ) {
     return FlutterAppAuthPlatformException(
       code: code,
-      message: message,
-      platformErrorDetails: details,
+      message: error?.errorDescription ?? error?.error ?? code,
+      platformErrorDetails: FlutterAppAuthPlatformErrorDetails(
+        error: error?.error ?? code,
+        errorDescription: error?.errorDescription,
+        errorUri: error?.errorUri,
+      ),
     );
   }
 

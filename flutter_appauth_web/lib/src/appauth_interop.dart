@@ -90,7 +90,8 @@ extension type AuthorizationNotifier._(JSObject _) implements JSObject {
 }
 
 /// The browser redirect handler. Created via [createRedirectRequestHandler],
-/// which wires in a query-string-first response parser and session storage.
+/// which wires in a query-string-first response parser, session storage and
+/// the URL the response is read from.
 extension type RedirectRequestHandler._(JSObject _) implements JSObject {
   external void setAuthorizationNotifier(AuthorizationNotifier notifier);
 
@@ -146,7 +147,7 @@ extension type TokenRequestResult._(JSObject _) implements JSObject {
 }
 
 @JS('AppAuth.createRedirectRequestHandler')
-external RedirectRequestHandler createRedirectRequestHandler();
+external RedirectRequestHandler createRedirectRequestHandler(String href);
 
 /// Envelope returned by [startAuthorization].
 extension type StartResult._(JSObject _) implements JSObject {

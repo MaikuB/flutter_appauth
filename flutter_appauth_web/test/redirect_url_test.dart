@@ -123,6 +123,24 @@ void main() {
       );
     });
 
+    test('leaves the fragment alone when the query carries the response', () {
+      expect(
+        redirectUrlWithoutResponse(
+          Uri.parse('https://app/?code=c&state=s#/route?state=mine'),
+        ),
+        '/#/route?state=mine',
+      );
+    });
+
+    test('leaves the query alone when the fragment carries the response', () {
+      expect(
+        redirectUrlWithoutResponse(
+          Uri.parse('https://app/cb?state=mine&x=%2F#code=c&state=s'),
+        ),
+        '/cb?state=mine&x=%2F',
+      );
+    });
+
     test('re-encodes preserved values', () {
       expect(
         redirectUrlWithoutResponse(

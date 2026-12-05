@@ -1,5 +1,4 @@
 #import "FlutterAppAuth.h"
-#import "OIDExternalUserAgentIOSNoSSO.h"
 #import "OIDExternalUserAgentIOSSafariViewController.h"
 #ifdef SWIFT_PACKAGE
 @import AppAuth;
