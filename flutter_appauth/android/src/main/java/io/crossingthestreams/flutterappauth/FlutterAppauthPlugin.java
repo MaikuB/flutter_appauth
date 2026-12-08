@@ -21,6 +21,9 @@ import net.openid.appauth.EndSessionResponse;
 import net.openid.appauth.ResponseTypeValues;
 import net.openid.appauth.TokenRequest;
 import net.openid.appauth.TokenResponse;
+import net.openid.appauth.browser.AnyBrowserMatcher;
+import net.openid.appauth.browser.BrowserDescriptor;
+import net.openid.appauth.browser.BrowserSelector;
 import net.openid.appauth.connectivity.ConnectionBuilder;
 import net.openid.appauth.connectivity.DefaultConnectionBuilder;
 
@@ -150,10 +153,19 @@ public class FlutterAppauthPlugin
   }
 
   private void disposeAuthorizationServices() {
-    defaultAuthorizationService.dispose();
-    insecureAuthorizationService.dispose();
-    defaultAuthorizationService = null;
-    insecureAuthorizationService = null;
+    if (defaultAuthorizationService != null) {
+      defaultAuthorizationService.dispose();
+      defaultAuthorizationService = null;
+    }
+    if (insecureAuthorizationService != null) {
+      insecureAuthorizationService.dispose();
+      insecureAuthorizationService = null;
+    }
+  }
+
+  private AuthorizationService refreshAuthorizationService() {
+    disposeAuthorizationServices();
+    return getAuthorizationService();
   }
 
   private void checkAndSetPendingOperation(String method, Result result) {
@@ -466,18 +478,13 @@ public class FlutterAppauthPlugin
       authRequestBuilder.setAdditionalParameters(additionalParameters);
     }
 
-    AuthorizationService authorizationService = getAuthorizationService();
-
-    try {
-      Intent authIntent =
-          authorizationService.getAuthorizationRequestIntent(authRequestBuilder.build());
-      mainActivity.startActivityForResult(
-          authIntent, exchangeCode ? RC_AUTH_EXCHANGE_CODE : RC_AUTH);
-    } catch (ActivityNotFoundException ex) {
-      finishWithError(NO_BROWSER_AVAILABLE_ERROR_CODE, NO_BROWSER_AVAILABLE_ERROR_FORMAT, ex);
-    } catch (NullPointerException ex) {
-      finishWithError(NULL_ACTIVITY_ERROR_CODE, NULL_ACTIVITY_ERROR_FORMAT, ex);
-    }
+    final AuthorizationRequest authRequest = authRequestBuilder.build();
+    startBrowserActivityWithRefresh(
+        authorizationService -> {
+          Intent authIntent = authorizationService.getAuthorizationRequestIntent(authRequest);
+          mainActivity.startActivityForResult(
+              authIntent, exchangeCode ? RC_AUTH_EXCHANGE_CODE : RC_AUTH);
+        });
   }
 
   private void performTokenRequest(
@@ -585,14 +592,45 @@ public class FlutterAppauthPlugin
     }
 
     final EndSessionRequest endSessionRequest = endSessionRequestBuilder.build();
-    AuthorizationService authorizationService = getAuthorizationService();
-    Intent endSessionIntent = authorizationService.getEndSessionRequestIntent(endSessionRequest);
+    startBrowserActivityWithRefresh(
+        authorizationService -> {
+          Intent endSessionIntent =
+              authorizationService.getEndSessionRequestIntent(endSessionRequest);
+          mainActivity.startActivityForResult(endSessionIntent, RC_END_SESSION);
+        });
+  }
 
+  private interface BrowserActivityLauncher {
+    void launch(AuthorizationService authorizationService);
+  }
+
+  private void startBrowserActivityWithRefresh(BrowserActivityLauncher launcher) {
     try {
-      mainActivity.startActivityForResult(endSessionIntent, RC_END_SESSION);
+      launcher.launch(getFreshBrowserAuthorizationService());
+    } catch (ActivityNotFoundException ex) {
+      finishWithError(NO_BROWSER_AVAILABLE_ERROR_CODE, NO_BROWSER_AVAILABLE_ERROR_FORMAT, ex);
     } catch (NullPointerException ex) {
       finishWithError(NULL_ACTIVITY_ERROR_CODE, NULL_ACTIVITY_ERROR_FORMAT, ex);
     }
+  }
+
+  private AuthorizationService getFreshBrowserAuthorizationService() {
+    AuthorizationService authorizationService = getAuthorizationService();
+    BrowserDescriptor cachedBrowser = authorizationService.getBrowserDescriptor();
+    BrowserDescriptor currentBrowser =
+        BrowserSelector.select(applicationContext, AnyBrowserMatcher.INSTANCE);
+    if (shouldRefreshAuthorizationService(cachedBrowser, currentBrowser)) {
+      return refreshAuthorizationService();
+    }
+    return authorizationService;
+  }
+
+  static boolean shouldRefreshAuthorizationService(
+      @Nullable BrowserDescriptor cachedBrowser, @Nullable BrowserDescriptor currentBrowser) {
+    if (cachedBrowser == null) {
+      return currentBrowser != null;
+    }
+    return !cachedBrowser.equals(currentBrowser);
   }
 
   private AuthorizationService getAuthorizationService() {
