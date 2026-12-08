@@ -158,6 +158,11 @@ public class FlutterAppauthPlugin
     }
   }
 
+  private AuthorizationService refreshAuthorizationService(boolean allowInsecureConnections) {
+    disposeAuthorizationService();
+    return getAuthorizationService(allowInsecureConnections);
+  }
+
   private void checkAndSetPendingOperation(String method, Result result) {
     if (pendingOperation != null) {
       throw new IllegalStateException(
@@ -487,18 +492,15 @@ public class FlutterAppauthPlugin
       authRequestBuilder.setAdditionalParameters(additionalParameters);
     }
 
-    AuthorizationService authorizationService = getAuthorizationService();
-
-    try {
-      Intent authIntent =
-          authorizationService.getAuthorizationRequestIntent(authRequestBuilder.build());
-      mainActivity.startActivityForResult(
-          authIntent, exchangeCode ? RC_AUTH_EXCHANGE_CODE : RC_AUTH);
-    } catch (ActivityNotFoundException ex) {
-      finishWithError(NO_BROWSER_AVAILABLE_ERROR_CODE, NO_BROWSER_AVAILABLE_ERROR_FORMAT, ex);
-    } catch (NullPointerException ex) {
-      finishWithError(NULL_ACTIVITY_ERROR_CODE, NULL_ACTIVITY_ERROR_FORMAT, ex);
-    }
+    final AuthorizationRequest authRequest = authRequestBuilder.build();
+    startBrowserActivityWithRefresh(
+        allowInsecureConnections,
+        NO_BROWSER_AVAILABLE_ERROR_FORMAT,
+        authorizationService -> {
+          Intent authIntent = authorizationService.getAuthorizationRequestIntent(authRequest);
+          mainActivity.startActivityForResult(
+              authIntent, exchangeCode ? RC_AUTH_EXCHANGE_CODE : RC_AUTH);
+        });
   }
 
   private void performTokenRequest(
@@ -608,17 +610,50 @@ public class FlutterAppauthPlugin
     }
 
     final EndSessionRequest endSessionRequest = endSessionRequestBuilder.build();
-    AuthorizationService authorizationService =
-        getAuthorizationService(endSessionRequestParameters.allowInsecureConnections);
+    startBrowserActivityWithRefresh(
+        endSessionRequestParameters.allowInsecureConnections,
+        END_SESSION_NO_BROWSER_AVAILABLE_ERROR_FORMAT,
+        authorizationService -> {
+          Intent endSessionIntent =
+              authorizationService.getEndSessionRequestIntent(endSessionRequest);
+          mainActivity.startActivityForResult(endSessionIntent, RC_END_SESSION);
+        });
+  }
+
+  private interface BrowserActivityLauncher {
+    void launch(AuthorizationService authorizationService);
+  }
+
+  private void startBrowserActivityWithRefresh(
+      boolean allowInsecureConnections,
+      String noBrowserErrorMessage,
+      BrowserActivityLauncher launcher) {
     try {
-      Intent endSessionIntent = authorizationService.getEndSessionRequestIntent(endSessionRequest);
-      mainActivity.startActivityForResult(endSessionIntent, RC_END_SESSION);
+      launcher.launch(getFreshBrowserAuthorizationService(allowInsecureConnections));
     } catch (ActivityNotFoundException ex) {
-      finishWithError(
-          NO_BROWSER_AVAILABLE_ERROR_CODE, END_SESSION_NO_BROWSER_AVAILABLE_ERROR_FORMAT, ex);
+      finishWithError(NO_BROWSER_AVAILABLE_ERROR_CODE, noBrowserErrorMessage, ex);
     } catch (NullPointerException ex) {
       finishWithError(NULL_ACTIVITY_ERROR_CODE, NULL_ACTIVITY_ERROR_FORMAT, ex);
     }
+  }
+
+  private AuthorizationService getFreshBrowserAuthorizationService(
+      boolean allowInsecureConnections) {
+    AuthorizationService authorizationService = getAuthorizationService(allowInsecureConnections);
+    BrowserDescriptor cachedBrowser = authorizationService.getBrowserDescriptor();
+    BrowserDescriptor currentBrowser = BrowserSelector.select(applicationContext, browserMatcher);
+    if (shouldRefreshAuthorizationService(cachedBrowser, currentBrowser)) {
+      return refreshAuthorizationService(allowInsecureConnections);
+    }
+    return authorizationService;
+  }
+
+  static boolean shouldRefreshAuthorizationService(
+      @Nullable BrowserDescriptor cachedBrowser, @Nullable BrowserDescriptor currentBrowser) {
+    if (cachedBrowser == null) {
+      return currentBrowser != null;
+    }
+    return !cachedBrowser.equals(currentBrowser);
   }
 
   private AuthorizationService getAuthorizationService() {
