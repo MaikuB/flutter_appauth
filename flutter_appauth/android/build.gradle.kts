@@ -39,4 +39,5 @@ configure<LibraryExtension> {
 
 dependencies {
     "implementation"("net.openid:appauth:0.11.1")
+    "testImplementation"("junit:junit:4.13.2")
 }
