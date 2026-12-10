@@ -285,6 +285,8 @@ void main() {
             <String, Object?>{'preset': 'chromeCustomTab'},
             <String, Object?>{'preset': 'chromeBrowser'},
           ],
+          'safariViewControllerPresentationStyle':
+              SafariViewControllerPresentationStyle.formSheet.index,
         },
       ),
     ]);
@@ -332,6 +334,8 @@ void main() {
               'minVersion': '12',
             },
           ],
+          'safariViewControllerPresentationStyle':
+              SafariViewControllerPresentationStyle.formSheet.index,
         },
       ),
     ]);
@@ -380,6 +384,8 @@ void main() {
               'minVersion': null,
             },
           ],
+          'safariViewControllerPresentationStyle':
+              SafariViewControllerPresentationStyle.formSheet.index,
         },
       ),
     ]);
@@ -414,6 +420,8 @@ void main() {
           'androidAllowedBrowsers': <Map<String, Object?>>[
             <String, Object?>{'preset': 'chromeCustomTab'},
           ],
+          'safariViewControllerPresentationStyle':
+              SafariViewControllerPresentationStyle.formSheet.index,
         },
       ),
     ]);
