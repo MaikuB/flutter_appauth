@@ -19,6 +19,7 @@ export 'package:flutter_appauth_platform_interface/flutter_appauth_platform_inte
         GrantType,
         InstalledAndroidBrowser,
         Prompt,
+        SafariViewControllerPresentationStyle,
         TokenRequest,
         TokenResponse;
 
