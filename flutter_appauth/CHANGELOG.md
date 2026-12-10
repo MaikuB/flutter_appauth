@@ -1,3 +1,21 @@
+## [Unreleased]
+
+* [Android] Added `androidAllowedBrowsers` property to the `AuthorizationRequest`, `AuthorizationTokenRequest` and `EndSessionRequest` classes to restrict which browser (or Custom Tab implementation) is allowed to handle the request. See the "Restricting the Android browser" section of the README for details
+* [Android] Added `getInstalledAndroidBrowsers()` method to `FlutterAppAuth` to look up the package name and signature hashes of installed browsers during development, for use with `AndroidBrowser.custom`
+* [Android] Fixed `endSession` throwing an uncaught `ActivityNotFoundException` instead of returning a `no_browser_available` error when no suitable browser is installed
+* [Android] The browser is now selected for each request instead of once when the plugin is attached, so browsers installed, updated or uninstalled while the app is running are picked up. As a result, the Custom Tabs connection is no longer opened and warmed up when the app starts, so the first Custom Tab of each sign-in or sign-out may open slightly slower
+
+## [13.2.0]
+
+* [iOS][macOS] bumped AppAuth iOS SDK dependency to 3.1.0 for apps using Swift Package Manager. This version of the SDK is not published to CocoaPods, so apps using CocoaPods stay on 3.0.0
+* [iOS] added support for `https` redirect URIs on iOS 17.4 and newer for apps using Swift Package Manager. This is provided by AppAuth iOS SDK 3.1.0 and works with the `ExternalUserAgent.asWebAuthenticationSession` and `ExternalUserAgent.ephemeralAsWebAuthenticationSession` external user agents. No Dart API changes are required — pass an `https` redirect URL as usual. See the [readme](https://github.com/MaikuB/flutter_appauth/tree/master/flutter_appauth#using-https-redirect-uris-on-ios-174) for the requirements, including the `webcredentials` Associated Domains entitlement
+* [iOS] `ExternalUserAgent.ephemeralAsWebAuthenticationSession` now uses the AppAuth iOS SDK's own `OIDExternalUserAgentIOS` with `prefersEphemeralSession` enabled instead of the plugin's copy of it. As a result, if the `ASWebAuthenticationSession` fails to start (e.g. Guided Access is enabled), the request now fails with an error instead of falling back to a `SFSafariViewController`. This matches the behaviour of `ExternalUserAgent.asWebAuthenticationSession`
+* [macOS] `ExternalUserAgent.ephemeralAsWebAuthenticationSession` now uses the AppAuth iOS SDK's `OIDExternalUserAgentMac` with `prefersEphemeralSession` enabled instead of the plugin's copy of it
+
+## [13.1.0]
+
+* [Android] added `resumePendingAuthorization()` and `AuthorizationResumeResponse` types to support resuming a pending authorization after host Activity recreation. Thanks to the PR from [moritz-j](https://github.com/moritz-j)
+
 ## [13.0.0]
 
 * [iOS] added configurable presentation styles for `SFSafariViewController`

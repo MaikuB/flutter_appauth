@@ -1,3 +1,4 @@
+import 'android_browser.dart';
 import 'authorization_parameters.dart';
 import 'authorization_request.dart';
 import 'authorization_response.dart';
@@ -10,7 +11,8 @@ import 'grant_type.dart';
 import 'token_request.dart';
 
 Map<String, Object?> _convertCommonRequestDetailsToMap(
-    CommonRequestDetails commonRequestDetails) {
+  CommonRequestDetails commonRequestDetails,
+) {
   return <String, Object?>{
     'clientId': commonRequestDetails.clientId,
     'issuer': commonRequestDetails.issuer,
@@ -38,6 +40,9 @@ extension EndSessionRequestMapper on EndSessionRequest {
       'externalUserAgent': externalUserAgent?.index,
       'safariViewControllerPresentationStyle':
           safariViewControllerPresentationStyle.index,
+      'androidAllowedBrowsers': androidAllowedBrowsers
+          ?.map((AndroidBrowser browser) => browser.toMap())
+          .toList(),
     };
   }
 }
@@ -95,11 +100,15 @@ String? _inferGrantType(TokenRequest tokenRequest) {
   }
 
   throw ArgumentError.value(
-      null, 'grantType', 'Grant type not specified and cannot be inferred');
+    null,
+    'grantType',
+    'Grant type not specified and cannot be inferred',
+  );
 }
 
 Map<String, Object?> _convertAuthorizationParametersToMap(
-    AuthorizationParameters authorizationParameters) {
+  AuthorizationParameters authorizationParameters,
+) {
   return <String, Object?>{
     'loginHint': authorizationParameters.loginHint,
     'promptValues': authorizationParameters.promptValues,
@@ -107,13 +116,17 @@ Map<String, Object?> _convertAuthorizationParametersToMap(
     'safariViewControllerPresentationStyle':
         authorizationParameters.safariViewControllerPresentationStyle?.index,
     'responseMode': authorizationParameters.responseMode,
+    'androidAllowedBrowsers': authorizationParameters.androidAllowedBrowsers
+        ?.map((AndroidBrowser browser) => browser.toMap())
+        .toList(),
   };
 }
 
 /// Builds an [AuthorizationResponse] from the raw method channel result of an
 /// `authorize` call.
 AuthorizationResponse authorizationResponseFromResultMap(
-    Map<dynamic, dynamic> result) {
+  Map<dynamic, dynamic> result,
+) {
   return AuthorizationResponse(
     authorizationCode: result['authorizationCode'],
     codeVerifier: result['codeVerifier'],
@@ -126,17 +139,20 @@ AuthorizationResponse authorizationResponseFromResultMap(
 /// Builds an [AuthorizationTokenResponse] from the raw method channel result
 /// of an `authorizeAndExchangeCode` call.
 AuthorizationTokenResponse authorizationTokenResponseFromResultMap(
-    Map<dynamic, dynamic> result) {
+  Map<dynamic, dynamic> result,
+) {
   return AuthorizationTokenResponse(
-      result['accessToken'],
-      result['refreshToken'],
-      result['accessTokenExpirationTime'] == null
-          ? null
-          : DateTime.fromMillisecondsSinceEpoch(
-              result['accessTokenExpirationTime'].toInt()),
-      result['idToken'],
-      result['tokenType'],
-      result['scopes']?.cast<String>(),
-      result['authorizationAdditionalParameters']?.cast<String, dynamic>(),
-      result['tokenAdditionalParameters']?.cast<String, dynamic>());
+    result['accessToken'],
+    result['refreshToken'],
+    result['accessTokenExpirationTime'] == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(
+            result['accessTokenExpirationTime'].toInt(),
+          ),
+    result['idToken'],
+    result['tokenType'],
+    result['scopes']?.cast<String>(),
+    result['authorizationAdditionalParameters']?.cast<String, dynamic>(),
+    result['tokenAdditionalParameters']?.cast<String, dynamic>(),
+  );
 }

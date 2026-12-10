@@ -168,8 +168,9 @@
     userAgentWithPresentingWindow:(NSWindow *)presentingWindow
                 externalUserAgent:(NSNumber *)externalUserAgent {
   if ([externalUserAgent integerValue] == EphemeralASWebAuthenticationSession) {
-    return [[OIDExternalUserAgentMacNoSSO alloc]
-        initWithPresentingWindow:presentingWindow];
+    return [[OIDExternalUserAgentMac alloc]
+        initWithPresentingWindow:presentingWindow
+         prefersEphemeralSession:YES];
   }
   return [[OIDExternalUserAgentMac alloc]
       initWithPresentingWindow:presentingWindow];

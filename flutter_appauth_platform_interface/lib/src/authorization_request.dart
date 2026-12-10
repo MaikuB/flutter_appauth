@@ -1,3 +1,4 @@
+import 'android_browser.dart';
 import 'authorization_parameters.dart';
 import 'authorization_service_configuration.dart';
 import 'common_request_details.dart';
@@ -25,6 +26,7 @@ class AuthorizationRequest extends CommonRequestDetails
         SafariViewControllerPresentationStyle.formSheet,
     String? nonce,
     String? responseMode,
+    List<AndroidBrowser>? androidAllowedBrowsers,
   }) {
     this.clientId = clientId;
     this.redirectUrl = redirectUrl;
@@ -41,6 +43,7 @@ class AuthorizationRequest extends CommonRequestDetails
         safariViewControllerPresentationStyle;
     this.nonce = nonce;
     this.responseMode = responseMode;
+    this.androidAllowedBrowsers = androidAllowedBrowsers;
     assertConfigurationInfo();
   }
 }

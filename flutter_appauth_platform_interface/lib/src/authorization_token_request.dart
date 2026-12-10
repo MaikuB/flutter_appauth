@@ -1,3 +1,4 @@
+import 'android_browser.dart';
 import 'authorization_parameters.dart';
 import 'external_user_agent.dart';
 import 'grant_type.dart';
@@ -26,6 +27,7 @@ class AuthorizationTokenRequest extends TokenRequest
         SafariViewControllerPresentationStyle.formSheet,
     super.nonce,
     String? responseMode,
+    List<AndroidBrowser>? androidAllowedBrowsers,
   }) : super(
           grantType: GrantType.authorizationCode,
         ) {
@@ -35,5 +37,6 @@ class AuthorizationTokenRequest extends TokenRequest
     this.safariViewControllerPresentationStyle =
         safariViewControllerPresentationStyle;
     this.responseMode = responseMode;
+    this.androidAllowedBrowsers = androidAllowedBrowsers;
   }
 }

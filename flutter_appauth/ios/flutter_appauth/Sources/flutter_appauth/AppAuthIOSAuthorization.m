@@ -176,8 +176,9 @@
     safariViewControllerPresentationStyle:
         (NSNumber *)safariViewControllerPresentationStyle {
   if ([externalUserAgent integerValue] == EphemeralASWebAuthenticationSession) {
-    return [[OIDExternalUserAgentIOSNoSSO alloc]
-        initWithPresentingViewController:rootViewController];
+    return [[OIDExternalUserAgentIOS alloc]
+        initWithPresentingViewController:rootViewController
+                 prefersEphemeralSession:YES];
   }
   if ([externalUserAgent integerValue] == SafariViewController) {
     UIModalPresentationStyle modalPresentationStyle =

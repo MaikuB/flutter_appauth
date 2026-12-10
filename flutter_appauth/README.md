@@ -13,6 +13,7 @@
   - [Ephemeral Sessions (iOS and macOS only)](#ephemeral-sessions-ios-and-macos-only)
 - [Android setup](#android-setup)
 - [iOS/macOS setup](#iosmacos-setup)
+  - [Using https redirect URIs on iOS 17.4+](#using-https-redirect-uris-on-ios-174)
 - [API docs](#api-docs)
 - [FAQs](#faqs)
 
@@ -254,6 +255,53 @@ Attribute application@name at AndroidManifest.xml:5:9-42 requires a placeholder 
 
 If you see this error then update your `build.gradle` to use `+=` instead.
 
+### Restricting the Android browser
+
+By default, AppAuth for Android will use whichever installed browser it considers best, falling back through Chrome Custom Tabs, standalone browsers, Custom Tabs from other browsers etc. The `androidAllowedBrowsers` property on `AuthorizationRequest`, `AuthorizationTokenRequest` and `EndSessionRequest` restricts this to a specific list of browsers, for example to force Chrome
+
+```dart
+final AuthorizationTokenResponse result = await appAuth.authorizeAndExchangeCode(
+                    AuthorizationTokenRequest(
+                      '<client_id>',
+                      '<redirect_url>',
+                      discoveryUrl: '<discovery_url>',
+                      androidAllowedBrowsers: [
+                        AndroidBrowser.chromeCustomTab,
+                        AndroidBrowser.chromeBrowser,
+                      ],
+                    ),
+                  );
+```
+
+The `AndroidBrowser` class offers six presets covering Chrome, Firefox and the Samsung Internet browser, each as either a Custom Tab or a standalone browser: `chromeCustomTab`, `chromeBrowser`, `firefoxCustomTab`, `firefoxBrowser`, `samsungCustomTab` and `samsungBrowser`. For a browser that isn't covered by a preset (e.g. one pushed to devices via MDM), use `AndroidBrowser.custom` and provide its package name, signing certificate hash(es) and whether it should be used as a Custom Tab
+
+```dart
+androidAllowedBrowsers: [
+  AndroidBrowser.custom(
+    packageName: 'com.acme.mdmbrowser',
+    signatureHashes: {'<signature_hash>'},
+    useCustomTab: true,
+    minVersion: '12',
+  ),
+],
+```
+
+A custom browser's signature hashes are the Base64-encoded SHA-512 hashes of its signing certificates. To look them up, install the browser on a test device and list the installed browsers from a debug build of your app
+
+```dart
+final List<InstalledAndroidBrowser> browsers =
+    await appAuth.getInstalledAndroidBrowsers();
+for (final InstalledAndroidBrowser browser in browsers) {
+  debugPrint('$browser');
+}
+```
+
+Then copy the `signatureHashes` of the browser you want into your `AndroidBrowser.custom` entry. This is a one-off step during development. Don't pass hashes read at runtime into `androidAllowedBrowsers`: that pins nothing, as a look-alike app installed under the same package name would be allowed too.
+
+A browser only matches if its hashes equal the supplied set exactly, so if a browser can be signed in more than one way (e.g. across a key rotation), add a separate `AndroidBrowser.custom` entry for each set.
+
+If none of the installed browsers on the device match the allow-list, the request fails the same way it would if no browser were installed at all (a `no_browser_available` error). This property is Android-only; a `null` or empty list means any installed browser may be used, which is the existing behaviour.
+
 ### Troubleshooting
 
 #### No Redirect to app after login
@@ -280,6 +328,57 @@ Go to the `Info.plist` for your iOS/macOS app to specify the custom scheme so th
 ```
 
 Note: iOS apps generate a file called `cache.db` which contains the table `cfurl_cache_receiver_data`. This table will contain the access token obtained after the login is completed. If the potential data leak represents a threat for your application then you can disable the information caching for the entire iOS app (ex. https://kunalgupta1508.medium.com/data-leakage-with-cache-db-2d311582cf23).
+
+### Using https redirect URIs on iOS 17.4+
+
+Starting with iOS 17.4, you can use an `https` redirect URI (e.g. `https://app.example.com/oauth/callback`) instead of a custom scheme. This is handled by the AppAuth iOS SDK from version 3.1.0: when the redirect URL uses the `https` scheme, it starts the `ASWebAuthenticationSession` using Apple's `callbackWithHTTPSHost:path:` API. No Dart API change is required — you just pass an `https` redirect URL. This also applies to the post-logout redirect URL used when ending a session.
+
+Note the following limitations:
+
+* **Your app must use Swift Package Manager.** Version 3.1.0 of the AppAuth iOS SDK is not published to CocoaPods, so apps that integrate this plugin through CocoaPods stay on version 3.0.0 of the SDK, where `https` redirect URIs are not supported.
+* It only works with the `ExternalUserAgent.asWebAuthenticationSession` (default) and `ExternalUserAgent.ephemeralAsWebAuthenticationSession` external user agents.
+* It is only supported on iOS. It is not supported on macOS.
+* The API does not exist before iOS 17.4, so on earlier versions a request with an `https` redirect URI fails. If you need to support devices below 17.4, branch on the OS version and fall back to a custom scheme:
+
+```dart
+import 'dart:io' show Platform;
+import 'package:device_info_plus/device_info_plus.dart';
+
+Future<String> redirectUrl() async {
+  if (Platform.isIOS) {
+    final info = await DeviceInfoPlugin().iosInfo;
+    final parts = info.systemVersion.split('.');
+    final major = int.tryParse(parts.elementAt(0)) ?? 0;
+    final minor = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
+    final supportsHttps = major > 17 || (major == 17 && minor >= 4);
+    if (supportsHttps) {
+      return 'https://app.example.com/oauth/callback';
+    }
+  }
+  return 'com.example.app://oauth/callback';
+}
+```
+
+If your app's minimum iOS version is already 17.4 or higher, you can drop the branching and always use the `https` redirect URL.
+
+Requirements when using an `https` redirect URI:
+
+1. **Associated Domains entitlement.** Add a `webcredentials` entry (not `applinks`) for the callback host. `ASWebAuthenticationSession`'s `https` callback uses the `webcredentials` association to verify your app owns the domain — it does not go through the universal-link (`applinks`) machinery, and iOS refuses to start the session without it (validation is lenient on the Simulator, so always test on a real device):
+
+   ```xml
+   <key>com.apple.developer.associated-domains</key>
+   <array>
+       <string>webcredentials:app.example.com</string>
+   </array>
+   ```
+
+2. **`apple-app-site-association` file** hosted at `https://app.example.com/.well-known/apple-app-site-association` listing your app under the `webcredentials` key:
+
+   ```json
+   { "webcredentials": { "apps": ["TEAMID.com.example.myapp"] } }
+   ```
+
+3. **Register both redirect URIs with your identity provider** if you support older devices, since OAuth servers match `redirect_uri` exactly. Keep the custom scheme registered in `Info.plist` (see above) for the fallback path.
 
 
 ## API docs
