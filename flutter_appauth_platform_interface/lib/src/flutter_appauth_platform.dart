@@ -78,6 +78,11 @@ abstract class FlutterAppAuthPlatform extends PlatformInterface {
   /// for the original request, as the native side no longer has them after
   /// the Activity was recreated.
   ///
+  /// On the web, where the authorization flow is a full-page redirect that
+  /// reloads the app, this is how the result is retrieved after the
+  /// authorization server has redirected back. [allowInsecureConnections] has
+  /// no effect there.
+  ///
   /// Always returns null on other platforms.
   Future<AuthorizationResumeResponse?> resumePendingAuthorization({
     String? clientSecret,

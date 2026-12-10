@@ -1,7 +1,8 @@
 import 'dart:convert';
-import 'dart:io' show Platform;
 import 'dart:math';
 
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
@@ -43,11 +44,17 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   // For a list of client IDs, go to https://demo.duendesoftware.com
   final String _clientId = 'interactive.public';
-  final String _redirectUrl = 'com.duendesoftware.demo:/oauthredirect';
+  // On the web the redirect must be a URL served by this app (and registered
+  // with the identity provider), so run the example with --web-port=8080. On
+  // other platforms a custom scheme is used.
+  final String _redirectUrl = kIsWeb
+      ? 'http://localhost:8080/'
+      : 'com.duendesoftware.demo:/oauthredirect';
   final String _issuer = 'https://demo.duendesoftware.com';
   final String _discoveryUrl =
       'https://demo.duendesoftware.com/.well-known/openid-configuration';
-  final String _postLogoutRedirectUrl = 'com.duendesoftware.demo:/';
+  final String _postLogoutRedirectUrl =
+      kIsWeb ? 'http://localhost:8080/' : 'com.duendesoftware.demo:/';
   final List<String> _scopes = <String>[
     'openid',
     'profile',
@@ -62,6 +69,18 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     tokenEndpoint: 'https://demo.duendesoftware.com/connect/token',
     endSessionEndpoint: 'https://demo.duendesoftware.com/connect/endsession',
   );
+
+  bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// Whether the example is running on an Apple mobile platform (iOS).
+  bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// Whether the example is running on an Apple platform (iOS or macOS).
+  bool get _isApplePlatform =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
 
   @override
   void initState() {
@@ -82,6 +101,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       To test this on Android, enable "Don't keep activities" in the
       developer options, start a sign in flow and then complete it. The
       Activity will have been destroyed and recreated in the background.
+      On the web every sign in is a full-page redirect that reloads the app,
+      so this is also how the result is retrieved there once the identity
+      provider has redirected back.
       Always returns null on other platforms, so can be called unconditionally.
     */
     _resumePendingAuthorization();
@@ -142,7 +164,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   child: const Text('Sign in with auto code exchange'),
                   onPressed: () => _signInWithAutoCodeExchange(),
                 ),
-                if (Platform.isAndroid)
+                if (_isAndroid)
                   Padding(
                     padding: const EdgeInsets.all(8.0),
                     child: ElevatedButton(
@@ -153,7 +175,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                       onPressed: () => _resumePendingAuthorization(),
                     ),
                   ),
-                if (Platform.isIOS || Platform.isMacOS)
+                if (_isApplePlatform)
                   Padding(
                     padding: const EdgeInsets.all(8.0),
                     child: ElevatedButton(
@@ -167,7 +189,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                               .ephemeralAsWebAuthenticationSession),
                     ),
                   ),
-                if (Platform.isIOS) ...[
+                if (_isIOS) ...[
                   Padding(
                     padding: const EdgeInsets.all(8.0),
                     child: ElevatedButton(
@@ -281,7 +303,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                       : null,
                   child: const Text('End session'),
                 ),
-                if (Platform.isIOS || Platform.isMacOS)
+                if (_isApplePlatform)
                   Padding(
                       padding: const EdgeInsets.all(8.0),
                       child: ElevatedButton(
@@ -295,7 +317,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                         child:
                             const Text('End session using ephemeral session'),
                       )),
-                if (Platform.isIOS)
+                if (_isIOS)
                   Padding(
                       padding: const EdgeInsets.all(8.0),
                       child: ElevatedButton(
