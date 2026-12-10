@@ -79,18 +79,19 @@ typedef NS_ENUM(NSInteger, SafariViewControllerPresentationStyle) {
 @interface AppAuthAuthorization : NSObject
 
 - (id<OIDExternalUserAgentSession>)
-    performAuthorization:(OIDServiceConfiguration *)serviceConfiguration
-                clientId:(NSString *)clientId
-            clientSecret:(NSString *)clientSecret
-                  scopes:(NSArray *)scopes
-             redirectUrl:(NSString *)redirectUrl
-    additionalParameters:(NSDictionary *)additionalParameters
-       externalUserAgent:(NSNumber *)externalUserAgent
-       safariViewControllerPresentationStyle:
-           (NSNumber *)safariViewControllerPresentationStyle
-                  result:(FlutterResult)result
-            exchangeCode:(BOOL)exchangeCode
-                   nonce:(NSString *)nonce;
+                     performAuthorization:
+                         (OIDServiceConfiguration *)serviceConfiguration
+                                 clientId:(NSString *)clientId
+                             clientSecret:(NSString *)clientSecret
+                                   scopes:(NSArray *)scopes
+                              redirectUrl:(NSString *)redirectUrl
+                     additionalParameters:(NSDictionary *)additionalParameters
+                        externalUserAgent:(NSNumber *)externalUserAgent
+    safariViewControllerPresentationStyle:
+        (NSNumber *)safariViewControllerPresentationStyle
+                                   result:(FlutterResult)result
+                             exchangeCode:(BOOL)exchangeCode
+                                    nonce:(NSString *)nonce;
 
 - (id<OIDExternalUserAgentSession>)
     performEndSessionRequest:(OIDServiceConfiguration *)serviceConfiguration

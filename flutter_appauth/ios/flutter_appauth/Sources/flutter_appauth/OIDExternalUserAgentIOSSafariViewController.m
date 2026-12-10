@@ -74,8 +74,10 @@ static id<OIDSafariViewControllerFactory> __nullable
 }
 
 - (nullable instancetype)initWithPresentingViewController:
-                    (UIViewController *)presentingViewController
-    modalPresentationStyle:(UIModalPresentationStyle)modalPresentationStyle {
+                             (UIViewController *)presentingViewController
+                                   modalPresentationStyle:
+                                       (UIModalPresentationStyle)
+                                           modalPresentationStyle {
   self = [super init];
   if (self) {
     _presentingViewController = presentingViewController;

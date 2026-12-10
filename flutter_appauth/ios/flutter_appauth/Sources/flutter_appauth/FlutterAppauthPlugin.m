@@ -92,9 +92,9 @@
                                                   withKey:@"promptValues"];
   _responseMode = [ArgumentProcessor processArgumentValue:arguments
                                                   withKey:@"responseMode"];
-  _safariViewControllerPresentationStyle =
-      [ArgumentProcessor processArgumentValue:arguments
-                                      withKey:@"safariViewControllerPresentationStyle"];
+  _safariViewControllerPresentationStyle = [ArgumentProcessor
+      processArgumentValue:arguments
+                   withKey:@"safariViewControllerPresentationStyle"];
   return self;
 }
 @end
@@ -120,9 +120,9 @@
   _externalUserAgent =
       [ArgumentProcessor processArgumentValue:arguments
                                       withKey:@"externalUserAgent"];
-  _safariViewControllerPresentationStyle =
-      [ArgumentProcessor processArgumentValue:arguments
-                                      withKey:@"safariViewControllerPresentationStyle"];
+  _safariViewControllerPresentationStyle = [ArgumentProcessor
+      processArgumentValue:arguments
+                   withKey:@"safariViewControllerPresentationStyle"];
   return self;
 }
 @end
@@ -212,19 +212,21 @@ static AppAuthAuthorization *authorization;
     OIDServiceConfiguration *serviceConfiguration =
         [self processServiceConfigurationParameters:
                   requestParameters.serviceConfigurationParameters];
-    _currentAuthorizationFlow = [authorization
-        performAuthorization:serviceConfiguration
-                    clientId:requestParameters.clientId
-                clientSecret:requestParameters.clientSecret
-                      scopes:requestParameters.scopes
-                 redirectUrl:requestParameters.redirectUrl
-        additionalParameters:requestParameters.additionalParameters
-           externalUserAgent:requestParameters.externalUserAgent
-           safariViewControllerPresentationStyle:
-               requestParameters.safariViewControllerPresentationStyle
-                      result:result
-                exchangeCode:exchangeCode
-                       nonce:requestParameters.nonce];
+    _currentAuthorizationFlow =
+        [authorization performAuthorization:serviceConfiguration
+                                         clientId:requestParameters.clientId
+                                     clientSecret:requestParameters.clientSecret
+                                           scopes:requestParameters.scopes
+                                      redirectUrl:requestParameters.redirectUrl
+                             additionalParameters:requestParameters
+                                                      .additionalParameters
+                                externalUserAgent:requestParameters
+                                                      .externalUserAgent
+            safariViewControllerPresentationStyle:
+                requestParameters.safariViewControllerPresentationStyle
+                                           result:result
+                                     exchangeCode:exchangeCode
+                                            nonce:requestParameters.nonce];
   } else if (requestParameters.discoveryUrl) {
     NSURL *discoveryUrl = [NSURL URLWithString:requestParameters.discoveryUrl];
     [OIDAuthorizationService
@@ -242,34 +244,36 @@ static AppAuthAuthorization *authorization;
                                            }
 
                                            self->_currentAuthorizationFlow = [authorization
-                                               performAuthorization:
-                                                   configuration
-                                                           clientId:
-                                                               requestParameters
-                                                                   .clientId
-                                                       clientSecret:
-                                                           requestParameters
-                                                               .clientSecret
-                                                             scopes:
-                                                                 requestParameters
-                                                                     .scopes
-                                                        redirectUrl:
-                                                            requestParameters
-                                                                .redirectUrl
-                                               additionalParameters:
+                                                                performAuthorization:
+                                                                    configuration
+                                                                            clientId:
+                                                                                requestParameters
+                                                                                    .clientId
+                                                                        clientSecret:
+                                                                            requestParameters
+                                                                                .clientSecret
+                                                                              scopes:
+                                                                                  requestParameters
+                                                                                      .scopes
+                                                                         redirectUrl:
+                                                                             requestParameters
+                                                                                 .redirectUrl
+                                                                additionalParameters:
+                                                                    requestParameters
+                                                                        .additionalParameters
+                                                                   externalUserAgent:
+                                                                       requestParameters
+                                                                           .externalUserAgent
+                                               safariViewControllerPresentationStyle:
                                                    requestParameters
-                                                       .additionalParameters
-                                                  externalUserAgent:
-                                                      requestParameters
-                                                          .externalUserAgent
-                                                  safariViewControllerPresentationStyle:
-                                                      requestParameters
-                                                          .safariViewControllerPresentationStyle
-                                                             result:result
-                                                       exchangeCode:exchangeCode
-                                                              nonce:
-                                                                  requestParameters
-                                                                      .nonce];
+                                                       .safariViewControllerPresentationStyle
+                                                                              result:
+                                                                                  result
+                                                                        exchangeCode:
+                                                                            exchangeCode
+                                                                               nonce:
+                                                                                   requestParameters
+                                                                                       .nonce];
                                          }];
   } else {
     NSURL *issuerUrl = [NSURL URLWithString:requestParameters.issuer];
@@ -284,35 +288,37 @@ static AppAuthAuthorization *authorization;
                                        return;
                                      }
 
-                                     self->_currentAuthorizationFlow =
-                                         [authorization
-                                             performAuthorization:configuration
-                                                         clientId:
-                                                             requestParameters
-                                                                 .clientId
-                                                     clientSecret:
-                                                         requestParameters
-                                                             .clientSecret
-                                                           scopes:
-                                                               requestParameters
-                                                                   .scopes
-                                                      redirectUrl:
-                                                          requestParameters
-                                                              .redirectUrl
-                                             additionalParameters:
-                                                 requestParameters
-                                                     .additionalParameters
-                                                externalUserAgent:
-                                                    requestParameters
-                                                        .externalUserAgent
-                                                safariViewControllerPresentationStyle:
-                                                    requestParameters
-                                                        .safariViewControllerPresentationStyle
-                                                           result:result
-                                                     exchangeCode:exchangeCode
-                                                            nonce:
-                                                                requestParameters
-                                                                    .nonce];
+                                     self->_currentAuthorizationFlow = [authorization
+                                                          performAuthorization:
+                                                              configuration
+                                                                      clientId:
+                                                                          requestParameters
+                                                                              .clientId
+                                                                  clientSecret:
+                                                                      requestParameters
+                                                                          .clientSecret
+                                                                        scopes:
+                                                                            requestParameters
+                                                                                .scopes
+                                                                   redirectUrl:
+                                                                       requestParameters
+                                                                           .redirectUrl
+                                                          additionalParameters:
+                                                              requestParameters
+                                                                  .additionalParameters
+                                                             externalUserAgent:
+                                                                 requestParameters
+                                                                     .externalUserAgent
+                                         safariViewControllerPresentationStyle:
+                                             requestParameters
+                                                 .safariViewControllerPresentationStyle
+                                                                        result:
+                                                                            result
+                                                                  exchangeCode:
+                                                                      exchangeCode
+                                                                         nonce:
+                                                                             requestParameters
+                                                                                 .nonce];
                                    }];
   }
 }

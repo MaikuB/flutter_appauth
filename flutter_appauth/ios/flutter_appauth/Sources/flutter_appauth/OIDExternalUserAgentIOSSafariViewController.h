@@ -78,8 +78,10 @@ NS_ASSUME_NONNULL_BEGIN
     @param modalPresentationStyle The modal presentation style to use.
  */
 - (nullable instancetype)initWithPresentingViewController:
-                    (UIViewController *)presentingViewController
-    modalPresentationStyle:(UIModalPresentationStyle)modalPresentationStyle
+                             (UIViewController *)presentingViewController
+                                   modalPresentationStyle:
+                                       (UIModalPresentationStyle)
+                                           modalPresentationStyle
     NS_DESIGNATED_INITIALIZER;
 
 @end
