@@ -3,16 +3,20 @@
 @implementation AppAuthMacOSAuthorization
 
 - (id<OIDExternalUserAgentSession>)
-    performAuthorization:(OIDServiceConfiguration *)serviceConfiguration
-                clientId:(NSString *)clientId
-            clientSecret:(NSString *)clientSecret
-                  scopes:(NSArray *)scopes
-             redirectUrl:(NSString *)redirectUrl
-    additionalParameters:(NSDictionary *)additionalParameters
-       externalUserAgent:(NSNumber *)externalUserAgent
-                  result:(FlutterResult)result
-            exchangeCode:(BOOL)exchangeCode
-                   nonce:(NSString *)nonce {
+                     performAuthorization:
+                         (OIDServiceConfiguration *)serviceConfiguration
+                                 clientId:(NSString *)clientId
+                             clientSecret:(NSString *)clientSecret
+                                   scopes:(NSArray *)scopes
+                              redirectUrl:(NSString *)redirectUrl
+                     additionalParameters:(NSDictionary *)additionalParameters
+                        externalUserAgent:(NSNumber *)externalUserAgent
+    safariViewControllerPresentationStyle:
+        (NSNumber *)safariViewControllerPresentationStyle
+                                   result:(FlutterResult)result
+                             exchangeCode:(BOOL)exchangeCode
+                                    nonce:(NSString *)nonce {
+  (void)safariViewControllerPresentationStyle;
   NSString *codeVerifier = [OIDAuthorizationRequest generateCodeVerifier];
   NSString *codeChallenge =
       [OIDAuthorizationRequest codeChallengeS256ForVerifier:codeVerifier];
@@ -165,8 +169,9 @@
     userAgentWithPresentingWindow:(NSWindow *)presentingWindow
                 externalUserAgent:(NSNumber *)externalUserAgent {
   if ([externalUserAgent integerValue] == EphemeralASWebAuthenticationSession) {
-    return [[OIDExternalUserAgentMacNoSSO alloc]
-        initWithPresentingWindow:presentingWindow];
+    return [[OIDExternalUserAgentMac alloc]
+        initWithPresentingWindow:presentingWindow
+         prefersEphemeralSession:YES];
   }
   return [[OIDExternalUserAgentMac alloc]
       initWithPresentingWindow:presentingWindow];

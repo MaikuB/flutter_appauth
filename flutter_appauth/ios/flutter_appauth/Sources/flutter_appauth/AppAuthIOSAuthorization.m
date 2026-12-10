@@ -3,16 +3,19 @@
 @implementation AppAuthIOSAuthorization
 
 - (id<OIDExternalUserAgentSession>)
-    performAuthorization:(OIDServiceConfiguration *)serviceConfiguration
-                clientId:(NSString *)clientId
-            clientSecret:(NSString *)clientSecret
-                  scopes:(NSArray *)scopes
-             redirectUrl:(NSString *)redirectUrl
-    additionalParameters:(NSDictionary *)additionalParameters
-       externalUserAgent:(NSNumber *)externalUserAgent
-                  result:(FlutterResult)result
-            exchangeCode:(BOOL)exchangeCode
-                   nonce:(NSString *)nonce {
+                     performAuthorization:
+                         (OIDServiceConfiguration *)serviceConfiguration
+                                 clientId:(NSString *)clientId
+                             clientSecret:(NSString *)clientSecret
+                                   scopes:(NSArray *)scopes
+                              redirectUrl:(NSString *)redirectUrl
+                     additionalParameters:(NSDictionary *)additionalParameters
+                        externalUserAgent:(NSNumber *)externalUserAgent
+    safariViewControllerPresentationStyle:
+        (NSNumber *)safariViewControllerPresentationStyle
+                                   result:(FlutterResult)result
+                             exchangeCode:(BOOL)exchangeCode
+                                    nonce:(NSString *)nonce {
   NSString *codeVerifier = [OIDAuthorizationRequest generateCodeVerifier];
   NSString *codeChallenge =
       [OIDAuthorizationRequest codeChallengeS256ForVerifier:codeVerifier];
@@ -36,7 +39,9 @@
   if (exchangeCode) {
     id<OIDExternalUserAgent> agent =
         [self userAgentWithViewController:rootViewController
-                        externalUserAgent:externalUserAgent];
+                                externalUserAgent:externalUserAgent
+            safariViewControllerPresentationStyle:
+                safariViewControllerPresentationStyle];
     return [OIDAuthState
         authStateByPresentingAuthorizationRequest:request
                                 externalUserAgent:agent
@@ -68,7 +73,9 @@
   } else {
     id<OIDExternalUserAgent> agent =
         [self userAgentWithViewController:rootViewController
-                        externalUserAgent:externalUserAgent];
+                                externalUserAgent:externalUserAgent
+            safariViewControllerPresentationStyle:
+                safariViewControllerPresentationStyle];
     return [OIDAuthorizationService
         presentAuthorizationRequest:request
                   externalUserAgent:agent
@@ -134,9 +141,11 @@
                  additionalParameters:requestParameters.additionalParameters];
 
   UIViewController *rootViewController = [self rootViewController];
-  id<OIDExternalUserAgent> externalUserAgent =
-      [self userAgentWithViewController:rootViewController
-                      externalUserAgent:requestParameters.externalUserAgent];
+  id<OIDExternalUserAgent> externalUserAgent = [self
+                userAgentWithViewController:rootViewController
+                          externalUserAgent:requestParameters.externalUserAgent
+      safariViewControllerPresentationStyle:
+          requestParameters.safariViewControllerPresentationStyle];
 
   return [OIDAuthorizationService
       presentEndSessionRequest:endSessionRequest
@@ -163,15 +172,24 @@
 }
 
 - (id<OIDExternalUserAgent>)
-    userAgentWithViewController:(UIViewController *)rootViewController
-              externalUserAgent:(NSNumber *)externalUserAgent {
+              userAgentWithViewController:(UIViewController *)rootViewController
+                        externalUserAgent:(NSNumber *)externalUserAgent
+    safariViewControllerPresentationStyle:
+        (NSNumber *)safariViewControllerPresentationStyle {
   if ([externalUserAgent integerValue] == EphemeralASWebAuthenticationSession) {
-    return [[OIDExternalUserAgentIOSNoSSO alloc]
-        initWithPresentingViewController:rootViewController];
+    return [[OIDExternalUserAgentIOS alloc]
+        initWithPresentingViewController:rootViewController
+                 prefersEphemeralSession:YES];
   }
   if ([externalUserAgent integerValue] == SafariViewController) {
+    UIModalPresentationStyle modalPresentationStyle =
+        [safariViewControllerPresentationStyle integerValue] ==
+                SafariViewControllerFullScreen
+            ? UIModalPresentationFullScreen
+            : UIModalPresentationFormSheet;
     return [[OIDExternalUserAgentIOSSafariViewController alloc]
-        initWithPresentingViewController:rootViewController];
+        initWithPresentingViewController:rootViewController
+                  modalPresentationStyle:modalPresentationStyle];
   }
   if ([externalUserAgent integerValue] == CustomBrowserSafari) {
     return [OIDExternalUserAgentIOSCustomBrowser CustomBrowserSafari];
