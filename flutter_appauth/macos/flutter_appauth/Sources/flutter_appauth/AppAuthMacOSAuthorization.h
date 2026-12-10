@@ -1,5 +1,4 @@
 #import "FlutterAppAuth.h"
-#import "OIDExternalUserAgentMacNoSSO.h"
 #ifdef SWIFT_PACKAGE
 @import AppAuth;
 #else
