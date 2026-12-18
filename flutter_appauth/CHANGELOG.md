@@ -1,9 +1,9 @@
-## [Unreleased]
+## [13.3.0]
 
-* [Android] Added `androidAllowedBrowsers` property to the `AuthorizationRequest`, `AuthorizationTokenRequest` and `EndSessionRequest` classes to restrict which browser (or Custom Tab implementation) is allowed to handle the request. See the "Restricting the Android browser" section of the README for details
-* [Android] Added `getInstalledAndroidBrowsers()` method to `FlutterAppAuth` to look up the package name and signature hashes of installed browsers during development, for use with `AndroidBrowser.custom`
-* [Android] Fixed `endSession` throwing an uncaught `ActivityNotFoundException` instead of returning a `no_browser_available` error when no suitable browser is installed
-* [Android] The browser is now selected for each request instead of once when the plugin is attached, so browsers installed, updated or uninstalled while the app is running are picked up. As a result, the Custom Tabs connection is no longer opened and warmed up when the app starts, so the first Custom Tab of each sign-in or sign-out may open slightly slower
+* [Android] added `androidAllowedBrowsers` property to the `AuthorizationRequest`, `AuthorizationTokenRequest` and `EndSessionRequest` classes to restrict which Android browser (or Custom Tab implementation) is allowed to handle the request. Accepts a list of `AndroidBrowser` entries, either one of the built-in presets (e.g. `AndroidBrowser.chromeCustomTab`) or a custom browser described via `AndroidBrowser.custom`. This is only applicable to Android. Thanks to the PR from [Daniel Freiling](https://github.com/ddfreiling)
+* [Android] added `getInstalledAndroidBrowsers()` method and `InstalledAndroidBrowser` class to look up the package name and signature hashes of the browsers installed on an Android device. This is meant for finding the hashes to use with `AndroidBrowser.custom` during development.  Thanks to the PR from [Daniel Freiling](https://github.com/ddfreiling)
+* [Android] fixed issue [#683](https://github.com/MaikuB/flutter_appauth/issues/683) where the value of `EndSessionRequest.allowInsecureConnections` was being ignored. Thanks to the PR from [Jagjeet Kumar](https://github.com/JagguDada01)
+* [iOS] added `SafariViewControllerPresentationStyle` enum and  `safariViewControllerPresentationStyle` parameters to the `AuthorizationRequest`, `AuthorizationTokenRequest` and `EndSessionRequest` classes. This allows controlling how the Safari view controller is presented on iOS. Defaults to `SafariViewControllerPresentationStyle.formSheet` that uses a modal dialog and preserves existing behaviour. Thanks to the PR from [Enguerrand ARMINJON](https://github.com/EArminjon)
 
 ## [13.2.0]
 

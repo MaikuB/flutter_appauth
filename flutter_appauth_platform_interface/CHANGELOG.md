@@ -1,7 +1,8 @@
-## [Unreleased]
+## [13.2.0]
 
-* Added `androidAllowedBrowsers` property to the `AuthorizationRequest`, `AuthorizationTokenRequest` and `EndSessionRequest` classes to restrict which Android browser (or Custom Tab implementation) is allowed to handle the request. Accepts a list of `AndroidBrowser` entries, either one of the built-in presets (e.g. `AndroidBrowser.chromeCustomTab`) or a custom browser described via `AndroidBrowser.custom`. This is only applicable to Android
-* Added `getInstalledAndroidBrowsers()` method and `InstalledAndroidBrowser` class to look up the package name and signature hashes of the browsers installed on an Android device. This is meant for finding the hashes to use with `AndroidBrowser.custom` during development
+* Added `androidAllowedBrowsers` property to the `AuthorizationRequest`, `AuthorizationTokenRequest` and `EndSessionRequest` classes to restrict which Android browser (or Custom Tab implementation) is allowed to handle the request. Accepts a list of `AndroidBrowser` entries, either one of the built-in presets (e.g. `AndroidBrowser.chromeCustomTab`) or a custom browser described via `AndroidBrowser.custom`. This is only applicable to Android. Thanks to the PR from [Daniel Freiling](https://github.com/ddfreiling)
+* Added `getInstalledAndroidBrowsers()` method and `InstalledAndroidBrowser` class to look up the package name and signature hashes of the browsers installed on an Android device. This is meant for finding the hashes to use with `AndroidBrowser.custom` during development.  Thanks to the PR from [Daniel Freiling](https://github.com/ddfreiling)
+* Added `SafariViewControllerPresentationStyle` enum and  `safariViewControllerPresentationStyle` parameters to the `AuthorizationRequest`, `AuthorizationTokenRequest` and `EndSessionRequest` classes. This allows controlling how the Safari view controller is presented on iOS. Defaults to `SafariViewControllerPresentationStyle.formSheet` that uses a modal dialog and preserves existing behaviour. Thanks to the PR from [Enguerrand ARMINJON](https://github.com/EArminjon)
 
 ## [13.1.0]
 
