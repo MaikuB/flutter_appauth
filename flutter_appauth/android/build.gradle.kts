@@ -1,4 +1,4 @@
-import com.android.build.gradle.LibraryExtension
+import com.android.build.api.dsl.LibraryExtension
 
 group = "io.crossingthestreams.flutterappauth"
 version = "1.0-SNAPSHOT"
