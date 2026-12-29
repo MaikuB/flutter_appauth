@@ -31,7 +31,7 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
       'pageshow',
       (web.PageTransitionEvent event) {
         if (event.persisted) {
-          _cancelRedirect();
+          _cancelRedirect('The user navigated back without signing in.');
         }
       }.toJS,
     );
@@ -64,8 +64,10 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
   static bool _starting = false;
 
   @override
-  Future<AuthorizationResponse> authorize(AuthorizationRequest request) {
-    return _guardStart(_authorizeErrorCode, () async {
+  Future<AuthorizationResponse> authorize(AuthorizationRequest request) async {
+    // Awaited so the caller does not get a Future<Never>, whose catchError and
+    // timeout cannot return a fallback response.
+    return await _guardStart(_authorizeErrorCode, () async {
       return _redirectToAuthorizationServer(
         exchangeCode: false,
         configuration: await _resolveConfiguration(
@@ -88,8 +90,8 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
   @override
   Future<AuthorizationTokenResponse> authorizeAndExchangeCode(
     AuthorizationTokenRequest request,
-  ) {
-    return _guardStart(_authorizeAndExchangeCodeErrorCode, () async {
+  ) async {
+    return await _guardStart(_authorizeAndExchangeCodeErrorCode, () async {
       return _redirectToAuthorizationServer(
         exchangeCode: true,
         configuration: await _resolveConfiguration(
@@ -109,17 +111,19 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
     });
   }
 
-  // The check runs before the first await, so a second call is refused rather
-  // than replacing the first one's record. That holds until the page unloads,
-  // or until the user comes back from the authorization server with Back.
+  // The check runs before the first await, so a second call is refused while
+  // the first one is being stored. After that a new call takes over: the page
+  // may never unload (the user pressed Stop, or the server sent no page), and
+  // nothing tells us so.
   Future<Never> _guardStart(
     String errorCode,
     Future<void> Function() start,
   ) async {
-    if (_starting || _redirect != null) {
+    if (_starting) {
       throw _exception(errorCode, 'Another authorization is already started.');
     }
     _starting = true;
+    _cancelRedirect('Another authorization was started.');
     try {
       await _serialized(start);
     } finally {
@@ -272,7 +276,10 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
       completionError = e;
     }
     web.window.sessionStorage.removeItem(_pendingKey);
-    _cleanUpRedirectUrl();
+    // A router may have moved on to a route with its own `code` by now.
+    if (authorizationResponseState(Uri.base) == pending.state) {
+      _cleanUpRedirectUrl();
+    }
 
     final js.AuthorizationRequest? completed = request;
     if (completed == null || completed.state != pending.state) {
@@ -356,6 +363,21 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
     final String errorCode = exchangeCode
         ? _authorizeAndExchangeCodeErrorCode
         : _authorizeErrorCode;
+    final Map<String, String> extras = <String, String>{
+      ...?additionalParameters,
+      if (nonce != null) 'nonce': nonce,
+      if (loginHint != null) 'login_hint': loginHint,
+      if (promptValues != null && promptValues.isNotEmpty)
+        'prompt': promptValues.join(' '),
+      if (responseMode != null) 'response_mode': responseMode,
+    };
+    if (!isSupportedResponseMode(extras['response_mode'])) {
+      throw _exception(
+        errorCode,
+        'The response mode "${extras['response_mode']}" is not supported on '
+        'the web, use "query" or "fragment".',
+      );
+    }
     final js.AuthorizationRequest request = js.AuthorizationRequest(
       js.AuthorizationRequestJson(
         response_type: 'code',
@@ -363,14 +385,7 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
         redirect_uri: redirectUrl,
         // No scope is sent when none is given, as on the other platforms.
         scope: scopes == null || scopes.isEmpty ? null : scopes.join(' '),
-        extras: js.jsObjectFrom(<String, String>{
-          ...?additionalParameters,
-          if (nonce != null) 'nonce': nonce,
-          if (loginHint != null) 'login_hint': loginHint,
-          if (promptValues != null && promptValues.isNotEmpty)
-            'prompt': promptValues.join(' '),
-          if (responseMode != null) 'response_mode': responseMode,
-        }),
+        extras: js.jsObjectFrom(extras),
       ),
     );
     // Session storage, like the SDK's own request: per tab, so two tabs signing
@@ -393,16 +408,16 @@ class FlutterAppAuthWeb extends FlutterAppAuthPlatform {
     }
   }
 
-  // The page was restored from the back/forward cache: the user went back from
-  // the authorization server instead of signing in. The pending record is kept,
-  // going forward again and signing in still works.
-  static void _cancelRedirect() {
+  // Ends the call that waits for the browser to navigate away: the page was
+  // restored from the back/forward cache, or a new authorization takes over.
+  // The pending record is kept, after Back the user can go forward again and
+  // still sign in.
+  static void _cancelRedirect(String message) {
     final Completer<Never>? redirect = _redirect;
     _redirect = null;
     if (redirect == null) {
       return;
     }
-    const String message = 'The user navigated back without signing in.';
     redirect.completeError(
       FlutterAppAuthUserCancelledException(
         code: _redirectErrorCode!,

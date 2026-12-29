@@ -17,6 +17,14 @@ const Set<String> _parameters = <String>{
   'error_uri',
 };
 
+/// Whether a response sent with [responseMode] ends up in the redirect URL,
+/// the only place it can be read from. `null` is the server's default.
+bool isSupportedResponseMode(String? responseMode) {
+  return responseMode == null ||
+      responseMode == 'query' ||
+      responseMode == 'fragment';
+}
+
 /// Whether [uri] carries an authorization response (a `code` or `error`) in its
 /// query string or fragment.
 bool hasAuthorizationResponse(Uri uri) {

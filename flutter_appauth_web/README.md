@@ -26,7 +26,8 @@ The web flow uses a full-page redirect (popups are not supported):
    future does not complete because the page is unloading. It only completes
    with an error: when the redirect could not be started, or with a
    `FlutterAppAuthUserCancelledException` when the user navigates back from the
-   authorization server and the browser restores the page.
+   authorization server and the browser restores the page, or when another
+   authorization is started before the page has unloaded.
 2. After the user authenticates, the authorization server redirects back to your
    `redirectUrl` with a `code` (or an `error`) in the URL.
 3. Calling `resumePendingAuthorization` (for example on startup) completes the
@@ -85,6 +86,8 @@ If the original request used a `clientSecret`, pass the same value to
 * AppAuth-JS does not validate ID tokens. A `nonce` you pass is sent and
   returned to you, but unlike on Android and iOS none is generated and the ID
   token is not checked against it.
+* `responseMode` can only be `query` or `fragment`, because the response is read
+  from the URL.
 * `authorizationAdditionalParameters` and `tokenAdditionalParameters` are not
   populated.
 * `endSession` navigates to the end session endpoint and returns right away,

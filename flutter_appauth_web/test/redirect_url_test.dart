@@ -2,6 +2,14 @@ import 'package:flutter_appauth_web/src/redirect_url.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('isSupportedResponseMode only accepts modes that use the URL', () {
+    expect(isSupportedResponseMode(null), isTrue);
+    expect(isSupportedResponseMode('query'), isTrue);
+    expect(isSupportedResponseMode('fragment'), isTrue);
+    expect(isSupportedResponseMode('form_post'), isFalse);
+    expect(isSupportedResponseMode('jwt'), isFalse);
+  });
+
   group('authorizationResponseState', () {
     test('reads the state of a query response', () {
       expect(
