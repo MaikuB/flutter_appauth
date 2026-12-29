@@ -1,3 +1,10 @@
+## [13.3.0]
+
+* [Android] added `androidAllowedBrowsers` property to the `AuthorizationRequest`, `AuthorizationTokenRequest` and `EndSessionRequest` classes to restrict which Android browser (or Custom Tab implementation) is allowed to handle the request. Accepts a list of `AndroidBrowser` entries, either one of the built-in presets (e.g. `AndroidBrowser.chromeCustomTab`) or a custom browser described via `AndroidBrowser.custom`. This is only applicable to Android. Thanks to the PR from [Daniel Freiling](https://github.com/ddfreiling)
+* [Android] added `getInstalledAndroidBrowsers()` method and `InstalledAndroidBrowser` class to look up the package name and signature hashes of the browsers installed on an Android device. This is meant for finding the hashes to use with `AndroidBrowser.custom` during development.  Thanks to the PR from [Daniel Freiling](https://github.com/ddfreiling)
+* [Android] fixed issue [#683](https://github.com/MaikuB/flutter_appauth/issues/683) where the value of `EndSessionRequest.allowInsecureConnections` was being ignored. Thanks to the PR from [Jagjeet Kumar](https://github.com/JagguDada01)
+* [iOS] added `SafariViewControllerPresentationStyle` enum and  `safariViewControllerPresentationStyle` parameters to the `AuthorizationRequest`, `AuthorizationTokenRequest` and `EndSessionRequest` classes. This allows controlling how the Safari view controller is presented on iOS. Defaults to `SafariViewControllerPresentationStyle.formSheet` that uses a modal dialog and preserves existing behaviour. Thanks to the PR from [Enguerrand ARMINJON](https://github.com/EArminjon)
+
 ## [13.2.0]
 
 * [iOS][macOS] bumped AppAuth iOS SDK dependency to 3.1.0 for apps using Swift Package Manager. This version of the SDK is not published to CocoaPods, so apps using CocoaPods stay on 3.0.0
@@ -11,6 +18,7 @@
 
 ## [13.0.0]
 
+* [iOS] added configurable presentation styles for `SFSafariViewController`
 * **Breaking change** updated minimum supported SDK version to Flutter 3.44.0/Dart 3.12.0
 * [Android] **Breaking change** updated AGP to 9.0.1
 * [iOS] **Breaking change** minimum iOS version is now 15.0 to align with requirements of AppAuth iOS SDK 3.0.0
